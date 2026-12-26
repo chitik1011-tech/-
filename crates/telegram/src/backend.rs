@@ -1575,12 +1575,16 @@ impl GrammersBackend {
                 }
                 vec![CoreEvent::ChatTitleChanged { chat_id, title }]
             }
-            CoreCommand::ExportChatInviteLink { .. } => Err(CoreError::Backend(
-                "chat invite link export is not implemented by this Telegram backend".into(),
-            )),
-            CoreCommand::RevokeChatInviteLink { .. } => Err(CoreError::Backend(
-                "chat invite link revocation is not implemented by this Telegram backend".into(),
-            )),
+            CoreCommand::ExportChatInviteLink { .. } => {
+                return Err(CoreError::Backend(
+                    "chat invite link export is not implemented by this Telegram backend".into(),
+                ));
+            }
+            CoreCommand::RevokeChatInviteLink { .. } => {
+                return Err(CoreError::Backend(
+                    "chat invite link revocation is not implemented by this Telegram backend".into(),
+                ));
+            }
             CoreCommand::LoadContacts {
                 offset,
                 limit,
