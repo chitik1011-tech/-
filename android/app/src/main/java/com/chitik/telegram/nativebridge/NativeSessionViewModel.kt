@@ -37,6 +37,10 @@ import com.chitik.telegram.ConversationPollUi
 import com.chitik.telegram.PeerProfileUi
 import com.chitik.telegram.ChatMemberUi
 import com.chitik.telegram.chatMemberRemovalCommand
+import com.chitik.telegram.ChatInviteLinkOperation
+import com.chitik.telegram.exportChatInviteLinkCommand
+import com.chitik.telegram.isChatInviteLinkFailure
+import com.chitik.telegram.revokeChatInviteLinkCommand
 import com.chitik.telegram.notifications.NotificationCleanupPolicy
 import com.chitik.telegram.notifications.NotificationCancellation
 import com.chitik.telegram.notifications.NotificationCancellationPolicy
@@ -61,9 +65,12 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -99,6 +106,11 @@ data class NativeUiState(
     val profiles: Map<Long, PeerProfileUi> = emptyMap(),
     val profileLoadingPeerId: Long? = null,
     val profileError: String? = null,
+    /** Invite-link operation metadata is safe to expose; the bearer link is never stored here. */
+    val inviteLinkPendingChatId: Long? = null,
+    val inviteLinkPendingOperation: ChatInviteLinkOperation? = null,
+    val inviteLinkErrorChatId: Long? = null,
+    val inviteLinkError: String? = null,
     val contacts: List<ContactListEntry> = emptyList(),
     val contactTotal: Int = 0,
     val contactsLoading: Boolean = false,
@@ -328,6 +340,10 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
 
     private val _state = MutableStateFlow(NativeUiState())
     val state: StateFlow<NativeUiState> = _state.asStateFlow()
+    private val inviteLinkEventChannel = Channel<ChatInviteLinkNativeEvent>(Channel.BUFFERED)
+    internal val inviteLinkEvents: Flow<ChatInviteLinkNativeEvent> = inviteLinkEventChannel.receiveAsFlow()
+    private val inviteLinkOperationLock = Any()
+    private var pendingInviteLinkOperation: Pair<Long, ChatInviteLinkOperation>? = null
 
     private val lifecycle = NativeSessionLifecycle()
     private val voiceRecorder = VoiceMessageRecorder(application)
@@ -882,6 +898,71 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
         if (!sendCommand(command)) {
             _state.update { it.copy(error = it.error ?: "Rust rejected the member removal request") }
         }
+    }
+
+    fun exportChatInviteLink(chatId: Long, canInviteUsers: Boolean?) {
+        val command = exportChatInviteLinkCommand(chatId, canInviteUsers) ?: return
+        if (!beginInviteLinkOperation(chatId, ChatInviteLinkOperation.EXPORT)) return
+        if (!sendCommand(command)) failInviteLinkOperation(chatId, ChatInviteLinkOperation.EXPORT)
+    }
+
+    fun revokeChatInviteLink(chatId: Long, link: String, canInviteUsers: Boolean?) {
+        val command = revokeChatInviteLinkCommand(chatId, link, canInviteUsers) ?: return
+        if (!beginInviteLinkOperation(chatId, ChatInviteLinkOperation.REVOKE)) return
+        if (!sendCommand(command)) failInviteLinkOperation(chatId, ChatInviteLinkOperation.REVOKE)
+    }
+
+    private fun beginInviteLinkOperation(chatId: Long, operation: ChatInviteLinkOperation): Boolean =
+        synchronized(inviteLinkOperationLock) {
+            if (pendingInviteLinkOperation != null) return@synchronized false
+            pendingInviteLinkOperation = chatId to operation
+            _state.update {
+                it.copy(
+                    inviteLinkPendingChatId = chatId,
+                    inviteLinkPendingOperation = operation,
+                    inviteLinkErrorChatId = null,
+                    inviteLinkError = null,
+                )
+            }
+            true
+        }
+
+    private fun completeInviteLinkOperation(
+        chatId: Long,
+        operation: ChatInviteLinkOperation,
+        event: ChatInviteLinkNativeEvent,
+    ) {
+        val matched = synchronized(inviteLinkOperationLock) {
+            if (pendingInviteLinkOperation != (chatId to operation)) return@synchronized false
+            pendingInviteLinkOperation = null
+            _state.update {
+                it.copy(
+                    inviteLinkPendingChatId = null,
+                    inviteLinkPendingOperation = null,
+                    inviteLinkErrorChatId = null,
+                    inviteLinkError = null,
+                )
+            }
+            true
+        }
+        if (matched) inviteLinkEventChannel.trySend(event)
+    }
+
+    private fun failInviteLinkOperation(chatId: Long, operation: ChatInviteLinkOperation) {
+        val matched = synchronized(inviteLinkOperationLock) {
+            if (pendingInviteLinkOperation != (chatId to operation)) return@synchronized false
+            pendingInviteLinkOperation = null
+            _state.update {
+                it.copy(
+                    inviteLinkPendingChatId = null,
+                    inviteLinkPendingOperation = null,
+                    inviteLinkErrorChatId = chatId,
+                    inviteLinkError = "Invite link operation failed. Try again.",
+                )
+            }
+            true
+        }
+        if (matched) inviteLinkEventChannel.trySend(ChatInviteLinkNativeEvent.Failed(chatId, operation))
     }
 
 /* loadMessagesBefore is shared by reply and pinned navigation below. */
@@ -1868,6 +1949,21 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
             "chats_page_loading" -> _state.update { it.reduceChatPageLoading(payload) }
             "chats_page_loaded" -> _state.update { it.reduceChatPageLoaded(payload) }
             "chats_page_failed" -> _state.update { it.reduceChatPageFailed(payload) }
+            "chat_invite_link_exported", "chat_invite_link_revoked" -> {
+                when (val event = parseChatInviteLinkNativeEvent(type, payload)) {
+                    is ChatInviteLinkNativeEvent.Exported -> completeInviteLinkOperation(
+                        event.chatId,
+                        ChatInviteLinkOperation.EXPORT,
+                        event,
+                    )
+                    is ChatInviteLinkNativeEvent.Revoked -> completeInviteLinkOperation(
+                        event.chatId,
+                        ChatInviteLinkOperation.REVOKE,
+                        event,
+                    )
+                    is ChatInviteLinkNativeEvent.Failed, null -> Unit
+                }
+            }
             "profile_updated" -> {
                 val profile = runCatching {
                     val root = JSONObject(payload).optJSONObject("payload") ?: JSONObject()
@@ -2236,6 +2332,13 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
                         root.optString("message", payload)
                     }
                 }.getOrDefault(payload)
+
+                val pendingInviteLink = synchronized(inviteLinkOperationLock) {
+                    pendingInviteLinkOperation
+                }
+                if (pendingInviteLink != null && isChatInviteLinkFailure(message)) {
+                    failInviteLinkOperation(pendingInviteLink.first, pendingInviteLink.second)
+                }
 
                 val authStep = _state.value.authorization
                 val retrySeconds = if (authStep in setOf(
