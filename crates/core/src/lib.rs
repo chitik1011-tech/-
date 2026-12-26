@@ -37,8 +37,7 @@ pub use chat_pagination::{
 };
 pub use command::{
     CoreCommand, MAX_CHAT_ABOUT_CHARS, MAX_CHAT_LOAD_LIMIT, MAX_CHAT_TITLE_CHARS,
-    MAX_EDIT_MESSAGE_TEXT_BYTES,
-    MAX_MESSAGE_LOAD_LIMIT, MAX_REACTION_BYTES,
+    MAX_EDIT_MESSAGE_TEXT_BYTES, MAX_MESSAGE_LOAD_LIMIT, MAX_REACTION_BYTES,
 };
 pub use connection::ConnectionState;
 pub use connection_machine::{
