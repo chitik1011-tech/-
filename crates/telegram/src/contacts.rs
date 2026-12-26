@@ -1,13 +1,17 @@
 use std::collections::{BTreeMap, HashSet};
 
-use grammers_client::{Client, peer::User, tl};
+use grammers_client::{
+    Client,
+    peer::{Peer, User},
+    tl,
+};
 use tg_mobile_core::{
     Contact, ContactBook, CoreError, MAX_CONTACT_PAGE_LIMIT, PeerReference,
     normalize_contact_search_query, parse_peer_reference, validate_contact_search,
 };
 
 use crate::{
-    chats::{PeerRegistry, remember_peer},
+    chats::{PeerRegistry, find_peer, remember_peer},
     error::api_error,
     ids::peer_id_to_core,
 };
@@ -104,6 +108,65 @@ pub(crate) async fn add_contact_by_username(
         user.photo().map(|photo| photo.photo_id),
         true,
     )
+}
+
+/// Remove one saved Telegram contact by stable user ID.
+pub(crate) async fn remove_contact(
+    client: &Client,
+    peers: &PeerRegistry,
+    user_id: i64,
+) -> tg_mobile_core::Result<()> {
+    let saved_contacts = load_contact_book(client, peers).await?;
+    if !saved_contacts
+        .get(user_id)
+        .is_some_and(|contact| contact.is_contact)
+    {
+        return Err(CoreError::InvalidInput(
+            "Telegram contact was not found in the saved contacts".into(),
+        ));
+    }
+    let peer_ref = find_peer(peers, user_id).await.ok_or_else(|| {
+        CoreError::Backend("Telegram contact has no usable peer reference".into())
+    })?;
+    if peer_ref.id.kind() != grammers_client::session::types::PeerKind::User {
+        return Err(CoreError::InvalidInput(
+            "contact target is not a Telegram user".into(),
+        ));
+    }
+    let peer = client
+        .resolve_peer(peer_ref)
+        .await
+        .map_err(|error| api_error("resolve Telegram contact", error))?;
+    let Peer::User(user) = peer else {
+        return Err(CoreError::InvalidInput(
+            "contact target did not resolve to a Telegram user".into(),
+        ));
+    };
+    if peer_id_to_core(user.id()) != user_id {
+        return Err(CoreError::InvalidInput(
+            "resolved contact does not match the requested user ID".into(),
+        ));
+    }
+    let tl::enums::User::User(raw_user) = &user.raw else {
+        return Err(CoreError::InvalidInput(
+            "deleted Telegram users cannot be removed as contacts".into(),
+        ));
+    };
+    let Some(access_hash) = raw_user.access_hash else {
+        return Err(CoreError::Backend(
+            "Telegram did not provide access to the saved contact".into(),
+        ));
+    };
+    client
+        .invoke(&tl::functions::contacts::DeleteContacts {
+            id: vec![tl::enums::InputUser::User(tl::types::InputUser {
+                user_id: raw_user.id,
+                access_hash,
+            })],
+        })
+        .await
+        .map_err(|error| api_error("remove Telegram contact", error))?;
+    Ok(())
 }
 
 /// Load Telegram's contact snapshot, remember usable peer references for direct

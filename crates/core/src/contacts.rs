@@ -236,6 +236,18 @@ mod tests {
     }
 
     #[test]
+    fn removing_contact_is_idempotent_and_keeps_other_users() {
+        let mut contacts = ContactBook::default();
+        contacts.upsert(contact(1, None)).unwrap();
+        contacts.upsert(contact(2, None)).unwrap();
+
+        assert!(contacts.remove(1));
+        assert!(!contacts.remove(1));
+        assert!(contacts.get(1).is_none());
+        assert!(contacts.get(2).is_some());
+    }
+
+    #[test]
     fn refreshed_first_page_replaces_stale_server_contacts() {
         let mut contacts = ContactBook::default();
         contacts.upsert(contact(1, None)).unwrap();

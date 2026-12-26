@@ -662,6 +662,11 @@ impl CoreState {
                     self.last_error = None;
                 }
             }
+            CoreEvent::ContactRemoved { user_id } => {
+                if self.contacts.remove(*user_id) {
+                    self.last_error = None;
+                }
+            }
             CoreEvent::MessagesLoaded { chat_id, messages } => {
                 self.merge_messages(*chat_id, messages);
                 self.last_error = None;

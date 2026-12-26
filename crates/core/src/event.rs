@@ -88,6 +88,10 @@ pub enum CoreEvent {
     ContactsRefreshRequested,
     /// Telegram accepted adding this user to the account's saved contacts.
     ContactAdded(Contact),
+    /// Telegram accepted removing the user from the account's saved contacts.
+    ContactRemoved {
+        user_id: i64,
+    },
     MessagesLoaded {
         chat_id: i64,
         messages: Vec<MessageSummary>,
@@ -321,6 +325,7 @@ impl CoreEvent {
             Self::ContactsLoadFailed { .. } => "contacts_load_failed",
             Self::ContactsRefreshRequested => "contacts_refresh_requested",
             Self::ContactAdded(_) => "contact_added",
+            Self::ContactRemoved { .. } => "contact_removed",
             Self::MessagesLoaded { .. } => "messages_loaded",
             Self::MessagesPageLoading { .. } => "messages_page_loading",
             Self::MessagesPageLoaded { .. } => "messages_page_loaded",
