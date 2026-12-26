@@ -7,8 +7,8 @@ use std::time::Duration;
 use tg_mobile_core::{
     backend::{BackendFuture, BackendUpdateReceiver},
     encode_event, spawn_core_with_store, AuthorizationState, ChatPage, ChatSummary,
-    ConnectionState, CoreCommand, CoreEvent, CoreState, LinkEvent, MemoryStateStore, MessageSummary,
-    MockTelegramBackend, StateStore, TelegramBackend,
+    ConnectionState, CoreCommand, CoreEvent, CoreState, LinkEvent, MemoryStateStore,
+    MessageSummary, MockTelegramBackend, StateStore, TelegramBackend,
 };
 use tokio::{sync::mpsc, time::timeout};
 
