@@ -608,6 +608,9 @@ impl MockTelegramBackend {
             CoreCommand::EditChatTitle { .. } => Err(CoreError::Backend(
                 "editing chat titles requires the Telegram MTProto backend".into(),
             )),
+            CoreCommand::EditChatAbout { .. } => Err(CoreError::Backend(
+                "editing chat descriptions requires the Telegram MTProto backend".into(),
+            )),
             CoreCommand::ExportChatInviteLink { .. } | CoreCommand::RevokeChatInviteLink { .. } => {
                 Err(CoreError::Backend(
                     "chat invite link operations require the Telegram MTProto backend".into(),

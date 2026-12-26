@@ -1576,6 +1576,42 @@ impl GrammersBackend {
                 }
                 vec![CoreEvent::ChatTitleChanged { chat_id, title }]
             }
+            CoreCommand::EditChatAbout { chat_id, about } => {
+                self.require_ready().await?;
+                let chat_ref = find_peer(&self.peers, chat_id)
+                    .await
+                    .ok_or(TelegramBackendError::UnknownChat(chat_id))?;
+                if !matches!(chat_ref.id.kind(), PeerKind::Chat | PeerKind::Channel) {
+                    return Err(CoreError::InvalidInput(
+                        "only groups and channels have editable descriptions".into(),
+                    ));
+                }
+                let chat_peer =
+                    self.client
+                        .resolve_peer(chat_ref.clone())
+                        .await
+                        .map_err(|error| {
+                            crate::error::api_error("load chat description permissions", error)
+                        })?;
+                let capabilities = crate::capabilities::from_peer(&chat_peer, chat_id);
+                require_change_info_permission(&capabilities)?;
+
+                let result = self
+                    .client
+                    .invoke(&tl::functions::messages::EditChatAbout {
+                        peer: chat_ref.into(),
+                        about: about.trim().to_owned(),
+                    })
+                    .await
+                    .map_err(|_| {
+                        CoreError::Backend("Telegram could not update the chat description".into())
+                    })?;
+                require_edit_chat_about_success(result)?;
+                vec![CoreEvent::ChatAboutChanged {
+                    chat_id,
+                    about: about.trim().to_owned(),
+                }]
+            }
             CoreCommand::ExportChatInviteLink { chat_id } => {
                 self.require_ready().await?;
                 let chat_ref = find_peer(&self.peers, chat_id)
@@ -2476,7 +2512,7 @@ fn require_ban_permission(
 
 #[cfg(test)]
 mod ban_permission_guard_tests {
-    use super::require_ban_permission;
+    use super::{require_ban_permission, require_edit_chat_about_success};
     use tg_mobile_core::{CapabilityValue, ChatCapabilities};
 
     fn capabilities(can_ban_users: CapabilityValue<bool>) -> ChatCapabilities {
@@ -2492,6 +2528,26 @@ mod ban_permission_guard_tests {
         assert!(require_ban_permission(&capabilities(CapabilityValue::Known(false))).is_err());
         assert!(require_ban_permission(&capabilities(CapabilityValue::Unknown)).is_err());
     }
+
+    #[test]
+    fn chat_about_false_rpc_result_is_a_safe_failure() {
+        assert!(require_edit_chat_about_success(true).is_ok());
+        let error = require_edit_chat_about_success(false).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "backend error: Telegram did not accept the chat description update"
+        );
+    }
+}
+
+fn require_edit_chat_about_success(accepted: bool) -> tg_mobile_core::Result<()> {
+    if accepted {
+        Ok(())
+    } else {
+        Err(CoreError::Backend(
+            "Telegram did not accept the chat description update".into(),
+        ))
+    }
 }
 
 fn require_change_info_permission(
@@ -2500,10 +2556,10 @@ fn require_change_info_permission(
     match capabilities.permission(ChatAction::ChangeInfo) {
         tg_mobile_core::CapabilityValue::Known(true) => Ok(()),
         tg_mobile_core::CapabilityValue::Known(false) => Err(CoreError::InvalidInput(
-            "Telegram permissions do not allow changing this chat's title".into(),
+            "Telegram permissions do not allow changing chat information".into(),
         )),
         tg_mobile_core::CapabilityValue::Unknown => Err(CoreError::InvalidInput(
-            "Telegram did not report permission to change this chat's title".into(),
+            "Telegram did not report permission to change chat information".into(),
         )),
     }
 }

@@ -184,6 +184,11 @@ pub enum CoreEvent {
         chat_id: i64,
         title: String,
     },
+    /// Telegram accepted the new group or channel description.
+    ChatAboutChanged {
+        chat_id: i64,
+        about: String,
+    },
     ChatArchived {
         chat_id: i64,
         archived: bool,
@@ -336,6 +341,7 @@ impl CoreEvent {
             Self::ChatInviteLinkExported { .. } => "chat_invite_link_exported",
             Self::ChatInviteLinkRevoked { .. } => "chat_invite_link_revoked",
             Self::ChatTitleChanged { .. } => "chat_title_changed",
+            Self::ChatAboutChanged { .. } => "chat_about_changed",
             Self::ChatArchived { .. } => "chat_archived",
             Self::ChatMuted { .. } => "chat_muted",
             Self::ChatPinned { .. } => "chat_pinned",

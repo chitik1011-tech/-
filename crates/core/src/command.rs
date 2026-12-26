@@ -11,6 +11,7 @@ use crate::{
 
 pub const MAX_CHAT_LOAD_LIMIT: usize = 500;
 pub const MAX_CHAT_TITLE_CHARS: usize = 128;
+pub const MAX_CHAT_ABOUT_CHARS: usize = 255;
 pub const MAX_MESSAGE_LOAD_LIMIT: usize = 200;
 pub const MAX_EDIT_MESSAGE_TEXT_BYTES: usize = 64 * 1024;
 pub const MAX_REACTION_BYTES: usize = 128;
@@ -69,6 +70,11 @@ pub enum CoreCommand {
     EditChatTitle {
         chat_id: i64,
         title: String,
+    },
+    /// Change or clear the short description of a group, supergroup, or channel.
+    EditChatAbout {
+        chat_id: i64,
+        about: String,
     },
     /// Load one page from the authenticated account's Telegram contacts.
     LoadContacts {
@@ -270,6 +276,7 @@ impl CoreCommand {
             Self::ExportChatInviteLink { .. } => "export_chat_invite_link",
             Self::RevokeChatInviteLink { .. } => "revoke_chat_invite_link",
             Self::EditChatTitle { .. } => "edit_chat_title",
+            Self::EditChatAbout { .. } => "edit_chat_about",
             Self::LoadContacts { .. } => "load_contacts",
             Self::AddContactByUsername { .. } => "add_contact_by_username",
             Self::LoadMessages { .. } => "load_messages",
@@ -654,6 +661,15 @@ impl CoreCommand {
                 if title.chars().count() > MAX_CHAT_TITLE_CHARS {
                     return Err(CoreError::InvalidInput(format!(
                         "chat title exceeds {MAX_CHAT_TITLE_CHARS} characters"
+                    )));
+                }
+                Ok(())
+            }
+            Self::EditChatAbout { chat_id, about } => {
+                validate_chat_id(*chat_id)?;
+                if about.chars().count() > MAX_CHAT_ABOUT_CHARS {
+                    return Err(CoreError::InvalidInput(format!(
+                        "chat description exceeds {MAX_CHAT_ABOUT_CHARS} characters"
                     )));
                 }
                 Ok(())
