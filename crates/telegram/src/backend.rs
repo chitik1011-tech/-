@@ -37,7 +37,7 @@ use crate::{
         PeerRegistry, clear_peer_registry, find_peer, forget_peer, load_chats, new_peer_registry,
     },
     config::TelegramConfig,
-    contacts::{add_contact_by_username, load_contacts, search_contacts},
+    contacts::{add_contact_by_username, load_contacts, remove_contact, search_contacts},
     downloads::{MediaTarget, event as media_event, spawn_download, state_from_snapshot},
     error::{TelegramBackendError, api_error, session_error},
     messages::{
@@ -1699,6 +1699,11 @@ impl GrammersBackend {
                 self.require_ready().await?;
                 let contact = add_contact_by_username(&self.client, &self.peers, &username).await?;
                 vec![CoreEvent::ContactAdded(contact)]
+            }
+            CoreCommand::RemoveContact { user_id } => {
+                self.require_ready().await?;
+                remove_contact(&self.client, &self.peers, user_id).await?;
+                vec![CoreEvent::ContactRemoved { user_id }]
             }
             CoreCommand::ResolvePeer { input } => {
                 self.require_ready().await?;
