@@ -988,6 +988,12 @@ impl CoreState {
                 }
                 self.last_error = None;
             }
+            CoreEvent::ChatAboutChanged { chat_id, about } => {
+                if let Some(profile) = self.profiles.get_mut(chat_id) {
+                    profile.bio = Some(about.clone());
+                }
+                self.last_error = None;
+            }
             CoreEvent::MessageEdited(message) => {
                 if self.apply_message_edit(message) {
                     self.last_error = None;
