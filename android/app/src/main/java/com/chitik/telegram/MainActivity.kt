@@ -947,6 +947,7 @@ private fun TelegramRustApp(
             inviteLinkStatus = profileInviteLinkStatus?.takeIf { it.first == profilePeerId }?.second
                 ?: state.inviteLinkError?.takeIf { state.inviteLinkErrorChatId == profilePeerId },
             onExportInviteLink = { chatId ->
+                profileInviteLinkStatus = null
                 viewModel.exportChatInviteLink(chatId, state.profiles[chatId]?.canInviteUsers)
             },
             onRevokeInviteLink = { chatId, link ->
