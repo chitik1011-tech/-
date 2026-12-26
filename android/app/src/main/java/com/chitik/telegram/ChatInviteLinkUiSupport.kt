@@ -8,7 +8,7 @@ internal enum class ChatInviteLinkOperation {
 }
 
 internal fun canManageChatInviteLinks(profile: PeerProfileUi?): Boolean =
-    profile?.kind in setOf("basic_group", "supergroup", "channel") &&
+    profile != null && profile.kind in setOf("basic_group", "supergroup", "channel") &&
         profile.canInviteUsers == true
 
 internal fun exportChatInviteLinkCommand(chatId: Long, canInviteUsers: Boolean?): String? {
