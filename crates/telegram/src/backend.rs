@@ -2375,6 +2375,26 @@ fn require_ban_permission(
     }
 }
 
+#[cfg(test)]
+mod ban_permission_guard_tests {
+    use super::require_ban_permission;
+    use tg_mobile_core::{CapabilityValue, ChatCapabilities};
+
+    fn capabilities(can_ban_users: CapabilityValue<bool>) -> ChatCapabilities {
+        ChatCapabilities {
+            can_ban_users,
+            ..ChatCapabilities::default()
+        }
+    }
+
+    #[test]
+    fn backend_kick_recheck_requires_explicit_ban_permission() {
+        assert!(require_ban_permission(&capabilities(CapabilityValue::Known(true))).is_ok());
+        assert!(require_ban_permission(&capabilities(CapabilityValue::Known(false))).is_err());
+        assert!(require_ban_permission(&capabilities(CapabilityValue::Unknown)).is_err());
+    }
+}
+
 fn require_change_info_permission(
     capabilities: &tg_mobile_core::ChatCapabilities,
 ) -> tg_mobile_core::Result<()> {
