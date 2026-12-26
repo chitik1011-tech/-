@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use grammers_client::{Client, peer::User, tl};
 use tg_mobile_core::{
@@ -120,6 +120,15 @@ pub(crate) async fn load_contacts(
         ));
     }
 
+    let contacts = load_contact_book(client, peers).await?;
+    let total = contacts.len();
+    Ok((total, contacts.page(offset, limit)?))
+}
+
+async fn load_contact_book(
+    client: &Client,
+    peers: &PeerRegistry,
+) -> tg_mobile_core::Result<ContactBook> {
     let response = client
         .invoke(&tl::functions::contacts::GetContacts { hash: 0 })
         .await
@@ -173,13 +182,12 @@ pub(crate) async fn load_contacts(
         contacts.upsert(contact)?;
     }
 
-    let total = contacts.len();
-    Ok((total, contacts.page(offset, limit)?))
+    Ok(contacts)
 }
 
-/// Search Telegram's public username directory. Telegram excludes the current
-/// account's saved contacts from this RPC; callers can combine it with the
-/// already-loaded local snapshot when they need both.
+/// Search Telegram's public username directory and the account's saved contacts.
+/// Telegram excludes saved contacts from `contacts.search`, so merge local name and
+/// username matches with public results before enforcing the requested result limit.
 pub(crate) async fn search_contacts(
     client: &Client,
     peers: &PeerRegistry,
@@ -187,9 +195,17 @@ pub(crate) async fn search_contacts(
     limit: usize,
 ) -> tg_mobile_core::Result<Vec<Contact>> {
     validate_contact_search(query, limit)?;
+    let normalized_query = normalize_contact_search_query(query);
+    let saved_contacts = load_contact_book(client, peers)
+        .await?
+        .all()
+        .filter(|contact| contact_matches_query(contact, &normalized_query))
+        .cloned()
+        .collect::<Vec<_>>();
+
     let response = client
         .invoke(&tl::functions::contacts::Search {
-            q: normalize_contact_search_query(query),
+            q: normalized_query,
             limit: limit as i32,
             bots: false,
             broadcasts: false,
@@ -219,7 +235,7 @@ pub(crate) async fn search_contacts(
             (peer_id_to_core(peer.id()), peer)
         })
         .collect::<Vec<_>>();
-    let mut contacts = Vec::new();
+    let mut public_contacts = Vec::new();
     for user_id in result_ids {
         let Some(index) = users
             .iter()
@@ -239,7 +255,7 @@ pub(crate) async fn search_contacts(
             continue;
         };
         remember_peer(peers, user_id, peer_ref).await;
-        contacts.push(contact_summary(
+        public_contacts.push(contact_summary(
             user_id,
             peer.first_name().unwrap_or_default(),
             peer.last_name().unwrap_or_default(),
@@ -250,7 +266,35 @@ pub(crate) async fn search_contacts(
             false,
         )?);
     }
-    Ok(contacts)
+
+    Ok(merge_contact_search_results(
+        saved_contacts,
+        public_contacts,
+        limit,
+    ))
+}
+
+fn contact_matches_query(contact: &Contact, query: &str) -> bool {
+    let query = query.to_lowercase();
+    contact.display_name.to_lowercase().contains(&query)
+        || contact
+            .username
+            .as_ref()
+            .is_some_and(|username| username.to_lowercase().contains(&query))
+}
+
+fn merge_contact_search_results(
+    saved_contacts: Vec<Contact>,
+    public_contacts: Vec<Contact>,
+    limit: usize,
+) -> Vec<Contact> {
+    let mut seen = HashSet::new();
+    saved_contacts
+        .into_iter()
+        .chain(public_contacts)
+        .filter(|contact| seen.insert(contact.user_id))
+        .take(limit)
+        .collect()
 }
 
 fn contact_summary(
@@ -289,7 +333,76 @@ fn contact_summary(
 mod tests {
     use grammers_client::session::types::{PeerAuth, PeerId, PeerRef};
 
-    use super::contact_summary;
+    use super::{contact_matches_query, contact_summary, merge_contact_search_results};
+
+    #[test]
+    fn saved_contact_search_matches_display_name_and_username() {
+        let saved = contact_summary(
+            42,
+            "Ada",
+            "Lovelace",
+            Some("Ada_L"),
+            true,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+
+        assert!(contact_matches_query(&saved, "ada"));
+        assert!(contact_matches_query(&saved, "Lovelace"));
+        assert!(contact_matches_query(&saved, "ada_l"));
+        assert!(!contact_matches_query(&saved, "grace"));
+    }
+
+    #[test]
+    fn contact_search_keeps_saved_identity_and_deduplicates_public_results() {
+        let saved = contact_summary(
+            42,
+            "Ada",
+            "Lovelace",
+            Some("Ada_L"),
+            true,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        let duplicate_public = contact_summary(
+            42,
+            "Ada",
+            "Lovelace",
+            Some("Ada_L"),
+            false,
+            false,
+            None,
+            false,
+        )
+        .unwrap();
+        let public = contact_summary(
+            51,
+            "Grace",
+            "Hopper",
+            Some("GraceH"),
+            false,
+            false,
+            None,
+            false,
+        )
+        .unwrap();
+
+        let merged = merge_contact_search_results(vec![saved], vec![duplicate_public, public], 10);
+
+        assert_eq!(merged.len(), 2);
+        assert!(merged[0].is_contact);
+        assert_eq!(merged[0].user_id, 42);
+        assert_eq!(merged[1].user_id, 51);
+        assert!(!merged[1].is_contact);
+        assert_eq!(
+            merge_contact_search_results(merged.clone(), Vec::new(), 1).len(),
+            1
+        );
+    }
 
     #[test]
     fn maps_contact_identity_without_phone_data() {
