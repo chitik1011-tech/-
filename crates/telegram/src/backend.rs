@@ -1604,9 +1604,7 @@ impl GrammersBackend {
                     })
                     .await
                     .map_err(|_| {
-                        CoreError::Backend(
-                            "Telegram could not update the chat description".into(),
-                        )
+                        CoreError::Backend("Telegram could not update the chat description".into())
                     })?;
                 require_edit_chat_about_success(result)?;
                 vec![CoreEvent::ChatAboutChanged {
