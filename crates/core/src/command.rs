@@ -91,6 +91,10 @@ pub enum CoreCommand {
     AddContactByUsername {
         username: String,
     },
+    /// Remove one saved Telegram contact by its stable user ID.
+    RemoveContact {
+        user_id: i64,
+    },
     LoadMessages {
         chat_id: i64,
         limit: usize,
@@ -279,6 +283,7 @@ impl CoreCommand {
             Self::EditChatAbout { .. } => "edit_chat_about",
             Self::LoadContacts { .. } => "load_contacts",
             Self::AddContactByUsername { .. } => "add_contact_by_username",
+            Self::RemoveContact { .. } => "remove_contact",
             Self::LoadMessages { .. } => "load_messages",
             Self::LoadMessagesPage { .. } => "load_messages_page",
             Self::LoadPinnedMessages { .. } => "load_pinned_messages",
@@ -396,6 +401,15 @@ impl CoreCommand {
                 }
             }
             Self::AddContactByUsername { username } => validate_contact_username(username),
+            Self::RemoveContact { user_id } => {
+                if *user_id <= 0 {
+                    Err(CoreError::InvalidInput(
+                        "contact user id must be positive".into(),
+                    ))
+                } else {
+                    Ok(())
+                }
+            }
             Self::LoadMessages { chat_id, limit } => {
                 validate_chat_id(*chat_id)?;
                 validate_limit("message load", *limit, MAX_MESSAGE_LOAD_LIMIT)
