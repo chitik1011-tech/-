@@ -2842,9 +2842,7 @@ mod invite_link_error_redaction_tests {
             assert!(!json.contains(secret));
             assert_eq!(
                 events,
-                vec![CoreEvent::Error(
-                    "chat invite link operation failed".into()
-                )]
+                vec![CoreEvent::Error("chat invite link operation failed".into())]
             );
         }
     }
