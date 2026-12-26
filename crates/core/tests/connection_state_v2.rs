@@ -814,7 +814,6 @@ async fn send_lifecycle(
         .unwrap();
 }
 
-
 #[tokio::test]
 async fn startup_revalidates_restored_authorization_before_exposing_account_data() {
     let store = MemoryStateStore::default();
@@ -832,6 +831,25 @@ async fn startup_revalidates_restored_authorization_before_exposing_account_data
         is_unread: None,
         last_message: None,
     });
+    persisted.reduce(&CoreEvent::MessageAdded(MessageSummary {
+        id: 7,
+        chat_id: 42,
+        sender_id: 9,
+        text: "Previous account message".into(),
+        timestamp_unix: 1,
+        outgoing: false,
+        location: None,
+        attachments: Vec::new(),
+        forwarded_from: None,
+        edited: false,
+        edit_timestamp_unix: None,
+        service_message: false,
+        service: None,
+        media_caption: None,
+        reply_to: None,
+        reactions: Vec::new(),
+        reaction_revision: None,
+    }));
     store.save(&persisted).await.unwrap();
 
     let core = spawn_core_with_store(MockTelegramBackend::default(), store);
