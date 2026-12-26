@@ -2816,7 +2816,6 @@ mod message_tombstone_restore_tests {
     }
 }
 
-
 #[cfg(test)]
 mod invite_link_error_redaction_tests {
     use super::operation_error_events;
