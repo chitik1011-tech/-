@@ -113,7 +113,10 @@ pub(crate) async fn remove_contact(
     user_id: i64,
 ) -> tg_mobile_core::Result<()> {
     let saved_contacts = load_contact_book(client, peers).await?;
-    if !saved_contacts.get(user_id).is_some_and(|contact| contact.is_contact) {
+    if !saved_contacts
+        .get(user_id)
+        .is_some_and(|contact| contact.is_contact)
+    {
         return Err(CoreError::InvalidInput(
             "Telegram contact was not found in the saved contacts".into(),
         ));
