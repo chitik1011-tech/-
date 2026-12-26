@@ -62,9 +62,12 @@ import com.chitik.telegram.parseServiceAction
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1190,20 +1193,30 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
         }
         _state.update { it.copy(mediaImportInProgress = true, textSendError = null, error = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            val accepted = runCatching {
-                val media = importPickedMedia(getApplication(), uri)
+            val operationContext = currentCoroutineContext()
+            var importedMedia: PickedOutgoingMedia? = null
+            val accepted = try {
+                val media = importPickedMedia(getApplication(), uri) {
+                    operationContext.ensureActive()
+                }
+                importedMedia = media
+                operationContext.ensureActive()
                 if (_state.value.authorization != AuthorizationUiStep.Ready) {
-                    java.io.File(media.path).delete()
+                    deletePickedMedia(getApplication(), media.path)
                     false
                 } else {
                     val queued = queueMediaSend(nextPositiveClientMessageId(), chatId, media, caption)
                     if (!queued) deletePickedMedia(getApplication(), media.path)
                     queued
                 }
-            }.onFailure { error ->
+            } catch (cancelled: CancellationException) {
+                importedMedia?.let { deletePickedMedia(getApplication(), it.path) }
+                throw cancelled
+            } catch (error: Exception) {
                 _state.update { it.copy(mediaImportInProgress = false) }
                 setErrorIfOpen(error.message ?: "Could not import selected media")
-            }.getOrDefault(false)
+                false
+            }
             if (!accepted) _state.update { it.copy(mediaImportInProgress = false) }
             withContext(Dispatchers.Main) { onQueued(accepted) }
         }
