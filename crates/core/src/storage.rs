@@ -3,7 +3,7 @@ use std::{
     future::Future,
     path::{Path, PathBuf},
     pin::Pin,
-    sync::{Arc, RwLock},
+    sync::{Arc, Mutex, RwLock},
 };
 
 use serde::{Deserialize, Serialize};
@@ -74,11 +74,17 @@ impl StateStore for MemoryStateStore {
 #[derive(Debug, Clone)]
 pub struct JsonFileStateStore {
     path: PathBuf,
+    // The blocking writer owns the lock until the write/rename completes. Keeping
+    // it inside the closure also protects against cancellation of the async caller.
+    save_lock: Arc<Mutex<()>>,
 }
 
 impl JsonFileStateStore {
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into() }
+        Self {
+            path: path.into(),
+            save_lock: Arc::new(Mutex::new(())),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -111,6 +117,7 @@ impl StateStore for JsonFileStateStore {
 
     fn save<'a>(&'a self, state: &'a CoreState) -> StoreFuture<'a, ()> {
         let path = self.path.clone();
+        let save_lock = Arc::clone(&self.save_lock);
         let stored = StoredState {
             schema_version: STATE_SCHEMA_VERSION,
             state: state.persistence_snapshot(),
@@ -122,6 +129,9 @@ impl StateStore for JsonFileStateStore {
             let encoded = encoded?;
 
             tokio::task::spawn_blocking(move || {
+                let _guard = save_lock
+                    .lock()
+                    .map_err(|_| CoreError::Storage("state file save lock poisoned".into()))?;
                 if let Some(parent) = path
                     .parent()
                     .filter(|parent| !parent.as_os_str().is_empty())
@@ -178,6 +188,48 @@ fn decode_stored_state(content: &str) -> Result<CoreState> {
 #[cfg(test)]
 mod tests {
     use super::decode_stored_state;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn concurrent_cloned_file_store_saves_are_serialized() {
+        use super::{JsonFileStateStore, StateStore};
+        use crate::state::CoreState;
+        use std::{sync::Arc, time::SystemTime};
+        use tokio::sync::Barrier;
+
+        const WRITERS: usize = 8;
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "tg-mobile-core-storage-race-{}-{unique}.json",
+            std::process::id()
+        ));
+        let store = JsonFileStateStore::new(&path);
+        let barrier = Arc::new(Barrier::new(WRITERS));
+        let mut tasks = Vec::with_capacity(WRITERS);
+
+        for writer in 0..WRITERS {
+            let store = store.clone();
+            let barrier = Arc::clone(&barrier);
+            let mut state = CoreState::default();
+            state.last_error = Some(format!("writer-{writer}-{}", "x".repeat(128 * 1024)));
+            tasks.push(tokio::spawn(async move {
+                barrier.wait().await;
+                store.save(&state).await
+            }));
+        }
+
+        for task in tasks {
+            task.await.unwrap().unwrap();
+        }
+
+        let restored = store.load().await.unwrap().expect("save should create state file");
+        let saved_marker = restored.last_error.expect("saved state should remain valid");
+        assert!(saved_marker.starts_with("writer-"));
+        assert_eq!(saved_marker.len(), "writer-0-".len() + 128 * 1024);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn versioned_state_without_folders_migrates_with_empty_folder_list() {
