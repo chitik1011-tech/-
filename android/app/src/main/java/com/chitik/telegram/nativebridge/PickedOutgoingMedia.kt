@@ -10,6 +10,36 @@ import java.util.UUID
 
 internal const val MAX_PICKED_MEDIA_BYTES: Long = 2L * 1024L * 1024L * 1024L
 
+internal const val PICKED_MEDIA_COPY_BUFFER_BYTES = 64 * 1024
+
+/**
+ * Copies one picked attachment while checking coroutine cancellation between I/O chunks.
+ * A caller may use [cancellationCheck] to stop an abandoned import promptly.
+ */
+internal fun copyPickedMediaBounded(
+    source: java.io.InputStream,
+    destination: java.io.OutputStream,
+    cancellationCheck: () -> Unit = {},
+): Long {
+    var copied = 0L
+    val buffer = ByteArray(PICKED_MEDIA_COPY_BUFFER_BYTES)
+    while (true) {
+        cancellationCheck()
+        val count = source.read(buffer)
+        if (count < 0) break
+        if (count == 0) continue
+        cancellationCheck()
+        val nextCopied = copied + count
+        if (nextCopied > MAX_PICKED_MEDIA_BYTES) {
+            throw IOException("Selected media exceeds the 2 GiB upload limit")
+        }
+        destination.write(buffer, 0, count)
+        copied = nextCopied
+    }
+    if (copied <= 0L) throw IOException("Selected media is empty")
+    return copied
+}
+
 data class PickedOutgoingMedia(
     val kind: String,
     val path: String,
@@ -27,7 +57,11 @@ data class PickedOutgoingMedia(
  * Copies a Photo Picker or SAF content URI into app-private durable storage.
  * The Telegram core accepts only the resulting private path, never a content URI.
  */
-internal fun importPickedMedia(context: Context, uri: Uri): PickedOutgoingMedia {
+internal fun importPickedMedia(
+    context: Context,
+    uri: Uri,
+    cancellationCheck: () -> Unit = {},
+): PickedOutgoingMedia {
     val resolver = context.contentResolver
     val suppliedName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { cursor ->
@@ -86,25 +120,14 @@ internal fun importPickedMedia(context: Context, uri: Uri): PickedOutgoingMedia 
     val videoMetadata = if (kind == "video") readPickedVideoMetadata(context, uri)
         else PickedVideoMetadata(null, null, null)
 
-    var copied = 0L
-    try {
+    val copied = try {
         val input = resolver.openInputStream(uri)
             ?: throw IOException("Could not read the selected media")
         input.use { source ->
             destination.outputStream().buffered().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val count = source.read(buffer)
-                    if (count < 0) break
-                    copied += count
-                    if (copied > MAX_PICKED_MEDIA_BYTES) {
-                        throw IOException("Selected media exceeds the 2 GiB upload limit")
-                    }
-                    output.write(buffer, 0, count)
-                }
+                copyPickedMediaBounded(source, output, cancellationCheck)
             }
         }
-        if (copied <= 0L) throw IOException("Selected media is empty")
     } catch (error: Throwable) {
         destination.delete()
         throw error
