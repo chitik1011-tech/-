@@ -36,6 +36,33 @@ class ChatDraftStateTest {
     }
 
     @Test
+    fun identityResolutionMigratesDraftsTypedBeforeAccountIdWasKnown() {
+        val unresolved = mapOf(
+            ChatDraftKey(0L, -1L) to "typed before identity resolved",
+            ChatDraftKey(9L, -2L) to "another account",
+        )
+
+        assertEquals(
+            mapOf(ChatDraftKey(7L, -1L) to "typed before identity resolved"),
+            draftsForResolvedAccount(unresolved, 7L),
+        )
+    }
+
+    @Test
+    fun explicitlyScopedDraftWinsCollisionWithTemporaryDraft() {
+        val unresolved = mapOf(
+            ChatDraftKey(0L, -1L) to "temporary draft",
+            ChatDraftKey(7L, -1L) to "account draft",
+            ChatDraftKey(8L, -2L) to "other account",
+        )
+
+        assertEquals(
+            mapOf(ChatDraftKey(7L, -1L) to "account draft"),
+            draftsForResolvedAccount(unresolved, 7L),
+        )
+    }
+
+    @Test
     fun savedActivityStateRoundTripsDraftsByChat() {
         val drafts = mapOf(
             ChatDraftKey(7L, -1L) to "first chat",

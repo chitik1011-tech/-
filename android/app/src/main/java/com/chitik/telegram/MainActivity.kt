@@ -207,7 +207,7 @@ private fun TelegramRustApp(
     }
     LaunchedEffect(state.accountIdentityResolved, state.accountUserId) {
         if (state.accountIdentityResolved && state.accountUserId != null && state.accountUserId != 0L) {
-            draftsByChatId = draftsForAccount(draftsByChatId, draftAccountUserId)
+            draftsByChatId = draftsForResolvedAccount(draftsByChatId, draftAccountUserId)
         }
     }
     val draft = draftForChat(draftsByChatId, draftAccountUserId, selectedChatId)

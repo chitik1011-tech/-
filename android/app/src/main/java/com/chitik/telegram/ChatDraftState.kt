@@ -14,6 +14,22 @@ internal fun draftsForAccount(
     accountUserId: Long,
 ): Map<ChatDraftKey, String> = drafts.filterKeys { it.accountUserId == accountUserId }
 
+/**
+ * Resolves drafts typed before Telegram account identity was available.
+ * Explicit drafts for the active account win collisions; drafts from other known accounts are dropped.
+ */
+internal fun draftsForResolvedAccount(
+    drafts: Map<ChatDraftKey, String>,
+    accountUserId: Long,
+): Map<ChatDraftKey, String> {
+    if (accountUserId == 0L) return emptyMap()
+    val unscoped = drafts
+        .filterKeys { it.accountUserId == 0L }
+        .mapKeys { (key, _) -> key.copy(accountUserId = accountUserId) }
+    val resolved = drafts.filterKeys { it.accountUserId == accountUserId }
+    return unscoped + resolved
+}
+
 internal fun updateDraftForChat(
     drafts: Map<ChatDraftKey, String>,
     accountUserId: Long,
