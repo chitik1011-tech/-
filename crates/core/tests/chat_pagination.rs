@@ -1,5 +1,6 @@
 use tg_mobile_core::{
-    decode_command, ChatPage, ChatSummary, CoreCommand, CoreEvent, CoreState, LinkEvent,
+    decode_command, ChatCapabilities, ChatPage, ChatSummary, CoreCommand, CoreEvent, CoreState,
+    LinkEvent,
 };
 
 fn chat(id: i64, title: &str, message_id: i64) -> ChatSummary {
@@ -224,6 +225,13 @@ fn reconnect_snapshot_keeps_the_cached_tail_of_loaded_dialog_pages() {
         next_cursor: None,
     }));
     assert_eq!(state.account.chats.len(), 120);
+    state.chat_capabilities.insert(
+        120,
+        ChatCapabilities {
+            chat_id: 120,
+            ..ChatCapabilities::default()
+        },
+    );
 
     state.reduce(&CoreEvent::ConnectionSessionStarted);
     let token = state.connection_machine.token();
@@ -246,6 +254,7 @@ fn reconnect_snapshot_keeps_the_cached_tail_of_loaded_dialog_pages() {
     assert_eq!(state.account.chats[100].id, 101);
     assert_eq!(state.account.chats[119].id, 120);
     assert!(state.chat_pagination.loaded);
+    assert!(state.chat_capabilities.contains_key(&120));
 }
 
 #[test]
