@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use tg_mobile_core::{
     backend::{BackendFuture, BackendUpdateReceiver},
-    encode_event, spawn_core_with_store, AuthorizationState, ChatPage, ConnectionState,
-    CoreCommand, CoreEvent, CoreState, LinkEvent, MemoryStateStore, MessageSummary,
-    MockTelegramBackend, StateStore, TelegramBackend,
+    encode_event, spawn_core_with_store, AuthorizationState, ChatPage, ChatSummary,
+    ConnectionState, CoreCommand, CoreEvent, CoreState, LinkEvent, MemoryStateStore,
+    MessageSummary, MockTelegramBackend, StateStore, TelegramBackend,
 };
 use tokio::{sync::mpsc, time::timeout};
 
@@ -812,4 +812,62 @@ async fn send_lifecycle(
         }))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn startup_revalidates_restored_authorization_before_exposing_account_data() {
+    let store = MemoryStateStore::default();
+    let mut persisted = CoreState::default();
+    persisted.account.authorization = AuthorizationState::Ready;
+    persisted.account.chats.push(ChatSummary {
+        id: 42,
+        title: "Previous account chat".into(),
+        unread_count: 3,
+        unread_mentions_count: None,
+        unread_reactions_count: None,
+        archived: None,
+        muted: None,
+        pinned: None,
+        is_unread: None,
+        last_message: None,
+    });
+    persisted.reduce(&CoreEvent::MessageAdded(MessageSummary {
+        id: 7,
+        chat_id: 42,
+        sender_id: 9,
+        text: "Previous account message".into(),
+        timestamp_unix: 1,
+        outgoing: false,
+        location: None,
+        attachments: Vec::new(),
+        forwarded_from: None,
+        edited: false,
+        edit_timestamp_unix: None,
+        service_message: false,
+        service: None,
+        media_caption: None,
+        reply_to: None,
+        reactions: Vec::new(),
+        reaction_revision: None,
+    }));
+    store.save(&persisted).await.unwrap();
+
+    let core = spawn_core_with_store(MockTelegramBackend::default(), store);
+    core.send(CoreCommand::Start).await.unwrap();
+
+    let state = timeout(Duration::from_secs(1), async {
+        loop {
+            let state = core.state();
+            if state.account.authorization == AuthorizationState::WaitingForPhoneNumber {
+                break state;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+
+    assert!(state.account.chats.is_empty());
+    assert!(state.messages.is_empty());
+    core.shutdown().await.unwrap();
 }
