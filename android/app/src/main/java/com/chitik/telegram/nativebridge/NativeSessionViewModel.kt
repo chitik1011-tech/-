@@ -36,6 +36,7 @@ import com.chitik.telegram.ConversationPollOptionUi
 import com.chitik.telegram.ConversationPollUi
 import com.chitik.telegram.PeerProfileUi
 import com.chitik.telegram.ChatMemberUi
+import com.chitik.telegram.chatMemberRemovalCommand
 import com.chitik.telegram.notifications.NotificationCleanupPolicy
 import com.chitik.telegram.notifications.NotificationCancellation
 import com.chitik.telegram.notifications.NotificationCancellationPolicy
