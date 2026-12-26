@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 
-use grammers_client::{Client, peer::User, tl};
+use grammers_client::{Client, peer::{Peer, User}, tl};
 use tg_mobile_core::{
     Contact, ContactBook, CoreError, MAX_CONTACT_PAGE_LIMIT, PeerReference,
     normalize_contact_search_query, parse_peer_reference, validate_contact_search,
