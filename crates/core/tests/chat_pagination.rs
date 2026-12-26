@@ -1,4 +1,7 @@
-use tg_mobile_core::{decode_command, ChatPage, ChatSummary, CoreCommand, CoreEvent, CoreState};
+use tg_mobile_core::{
+    decode_command, ChatCapabilities, ChatPage, ChatSummary, CoreCommand, CoreEvent, CoreState,
+    LinkEvent,
+};
 
 fn chat(id: i64, title: &str, message_id: i64) -> ChatSummary {
     ChatSummary {
@@ -198,6 +201,59 @@ fn repeated_cursor_stops_pagination_and_old_state_defaults_cursor_bookkeeping() 
     let restored: CoreState = serde_json::from_str(legacy).unwrap();
     assert!(!restored.chat_pagination.loaded);
     assert!(restored.chat_pagination.can_load_next());
+}
+
+#[test]
+fn reconnect_snapshot_keeps_the_cached_tail_of_loaded_dialog_pages() {
+    let mut state = CoreState::default();
+    state.reduce(&CoreEvent::ChatsPageLoading { cursor: None });
+    state.reduce(&CoreEvent::ChatsPageLoaded(ChatPage {
+        requested_cursor: None,
+        chats: (1..=100)
+            .map(|id| chat(id, &format!("chat {id}"), 0))
+            .collect(),
+        next_cursor: Some("100".into()),
+    }));
+    state.reduce(&CoreEvent::ChatsPageLoading {
+        cursor: Some("100".into()),
+    });
+    state.reduce(&CoreEvent::ChatsPageLoaded(ChatPage {
+        requested_cursor: Some("100".into()),
+        chats: (101..=120)
+            .map(|id| chat(id, &format!("chat {id}"), 0))
+            .collect(),
+        next_cursor: None,
+    }));
+    assert_eq!(state.account.chats.len(), 120);
+    state.reduce(&CoreEvent::ConnectionSessionStarted);
+    let token = state.connection_machine.token();
+    state.reduce(&CoreEvent::ConnectionLifecycle {
+        token,
+        event: LinkEvent::TransportConnected,
+    });
+    state.reduce(&CoreEvent::ConnectionLifecycle {
+        token,
+        event: LinkEvent::SyncStarted,
+    });
+    state.chat_capabilities.insert(
+        120,
+        ChatCapabilities {
+            chat_id: 120,
+            ..ChatCapabilities::default()
+        },
+    );
+    state.reduce(&CoreEvent::ChatsLoaded(
+        (1..=100)
+            .map(|id| chat(id, &format!("refreshed {id}"), 0))
+            .collect(),
+    ));
+
+    assert_eq!(state.account.chats.len(), 120);
+    assert_eq!(state.account.chats[0].title, "refreshed 1");
+    assert_eq!(state.account.chats[100].id, 101);
+    assert_eq!(state.account.chats[119].id, 120);
+    assert!(state.chat_pagination.loaded);
+    assert!(state.chat_capabilities.contains_key(&120));
 }
 
 #[test]
