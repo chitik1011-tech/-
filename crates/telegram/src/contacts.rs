@@ -333,7 +333,80 @@ fn contact_summary(
 mod tests {
     use grammers_client::session::types::{PeerAuth, PeerId, PeerRef};
 
-    use super::contact_summary;
+    use super::{contact_matches_query, contact_summary, merge_contact_search_results};
+
+    #[test]
+    fn saved_contact_search_matches_display_name_and_username() {
+        let saved = contact_summary(
+            42,
+            "Ada",
+            "Lovelace",
+            Some("Ada_L"),
+            true,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+
+        assert!(contact_matches_query(&saved, "ada"));
+        assert!(contact_matches_query(&saved, "Lovelace"));
+        assert!(contact_matches_query(&saved, "ada_l"));
+        assert!(!contact_matches_query(&saved, "grace"));
+    }
+
+    #[test]
+    fn contact_search_keeps_saved_identity_and_deduplicates_public_results() {
+        let saved = contact_summary(
+            42,
+            "Ada",
+            "Lovelace",
+            Some("Ada_L"),
+            true,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        let duplicate_public = contact_summary(
+            42,
+            "Ada",
+            "Lovelace",
+            Some("Ada_L"),
+            false,
+            false,
+            None,
+            false,
+        )
+        .unwrap();
+        let public = contact_summary(
+            51,
+            "Grace",
+            "Hopper",
+            Some("GraceH"),
+            false,
+            false,
+            None,
+            false,
+        )
+        .unwrap();
+
+        let merged = merge_contact_search_results(
+            vec![saved],
+            vec![duplicate_public, public],
+            10,
+        );
+
+        assert_eq!(merged.len(), 2);
+        assert!(merged[0].is_contact);
+        assert_eq!(merged[0].user_id, 42);
+        assert_eq!(merged[1].user_id, 51);
+        assert!(!merged[1].is_contact);
+        assert_eq!(
+            merge_contact_search_results(merged.clone(), Vec::new(), 1).len(),
+            1
+        );
+    }
 
     #[test]
     fn maps_contact_identity_without_phone_data() {
