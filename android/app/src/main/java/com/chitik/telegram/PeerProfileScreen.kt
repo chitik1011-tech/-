@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,11 @@ fun PeerProfileDialog(
     canBanUsers: Boolean? = null,
     accountUserId: Long? = null,
     onKickMember: (Long, Long) -> Unit = { _, _ -> },
+    inviteLink: String? = null,
+    inviteLinkBusy: Boolean = false,
+    inviteLinkStatus: String? = null,
+    onExportInviteLink: (Long) -> Unit = {},
+    onRevokeInviteLink: (Long, String) -> Unit = { _, _ -> },
     /** Returns to the already-open conversation so the user can message this peer. */
     onMessage: () -> Unit = onDismiss,
 ) {
@@ -85,6 +91,7 @@ fun PeerProfileDialog(
     val context = LocalContext.current
     var confirmLeave by remember(profile?.peerId) { mutableStateOf(false) }
     var confirmKickTarget by remember(profile?.peerId) { mutableStateOf<ChatMemberUi?>(null) }
+    var confirmRevokeInviteLink by remember(profile?.peerId) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -179,6 +186,59 @@ fun PeerProfileDialog(
                             }
                         }
                     }
+                    if (profile != null && canManageChatInviteLinks(profile)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text("Invite link", style = MaterialTheme.typography.labelLarge)
+                        inviteLinkStatus?.let { status ->
+                            Text(
+                                status,
+                                color = if (status == "Invite link revoked") MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (inviteLink == null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Button(
+                                    onClick = { onExportInviteLink(profile.peerId) },
+                                    enabled = !inviteLinkBusy,
+                                ) { Text("Create invite link") }
+                                if (inviteLinkBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.padding(start = 12.dp).size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                inviteLink,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { copyProfileInviteLink(context, inviteLink) }) {
+                                    Text("Copy")
+                                }
+                                TextButton(onClick = { shareProfileInviteLink(context, inviteLink) }) {
+                                    Text("Share")
+                                }
+                                TextButton(
+                                    onClick = { confirmRevokeInviteLink = true },
+                                    enabled = !inviteLinkBusy,
+                                ) { Text("Revoke") }
+                            }
+                            if (inviteLinkBusy) {
+                                Text(
+                                    "Updating invite link…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                     if (details.badges.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             details.badges.forEach { label -> ProfileBadge(label) }
@@ -234,6 +294,25 @@ fun PeerProfileDialog(
             },
         )
     }
+    if (confirmRevokeInviteLink && profile != null && inviteLink != null && canManageChatInviteLinks(profile)) {
+        AlertDialog(
+            onDismissRequest = { confirmRevokeInviteLink = false },
+            title = { Text("Revoke invite link?") },
+            text = { Text("Anyone using this link will no longer be able to join with it.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRevokeInviteLink = false
+                        onRevokeInviteLink(profile.peerId, inviteLink)
+                    },
+                    enabled = !inviteLinkBusy,
+                ) { Text("Revoke") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRevokeInviteLink = false }) { Text("Cancel") }
+            },
+        )
+    }
     val kickTarget = confirmKickTarget
     if (
         profile != null &&
@@ -266,6 +345,25 @@ private fun copyProfileUsername(context: Context, username: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText("Telegram username", username))
     Toast.makeText(context, "Username copied", Toast.LENGTH_SHORT).show()
+}
+
+private fun copyProfileInviteLink(context: Context, link: String) {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText("Telegram invite link", link))
+    Toast.makeText(context, "Invite link copied", Toast.LENGTH_SHORT).show()
+}
+
+private fun shareProfileInviteLink(context: Context, link: String) {
+    val shareIntent = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, link)
+    try {
+        context.startActivity(Intent.createChooser(shareIntent, "Share invite link"))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No app can share this invite link", Toast.LENGTH_SHORT).show()
+    } catch (_: SecurityException) {
+        Toast.makeText(context, "Unable to share this invite link", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun openProfileUsername(context: Context, uri: String): Boolean = try {
