@@ -28,13 +28,19 @@ fn export_and_revoke_commands_round_trip_and_validate() {
 #[test]
 fn invite_link_commands_reject_invalid_targets_without_echoing_secret() {
     let invalid_chat = CoreCommand::ExportChatInviteLink { chat_id: 0 };
-    assert!(matches!(invalid_chat.validate(), Err(CoreError::InvalidInput(_))));
+    assert!(matches!(
+        invalid_chat.validate(),
+        Err(CoreError::InvalidInput(_))
+    ));
 
     let empty_link = CoreCommand::RevokeChatInviteLink {
         chat_id: -42,
         link: SecretInviteLink::new("  "),
     };
-    assert!(matches!(empty_link.validate(), Err(CoreError::InvalidInput(_))));
+    assert!(matches!(
+        empty_link.validate(),
+        Err(CoreError::InvalidInput(_))
+    ));
 
     let invalid_chat = CoreCommand::RevokeChatInviteLink {
         chat_id: 0,
