@@ -184,6 +184,11 @@ pub enum CoreEvent {
         chat_id: i64,
         title: String,
     },
+    /// Telegram accepted the new group or channel description.
+    ChatAboutChanged {
+        chat_id: i64,
+        about: String,
+    },
     ChatArchived {
         chat_id: i64,
         archived: bool,
