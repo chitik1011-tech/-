@@ -50,6 +50,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chitik.telegram.nativebridge.NativeSessionViewModel
+import com.chitik.telegram.nativebridge.ChatInviteLinkNativeEvent
 import com.chitik.telegram.nativebridge.NativeUiState
 import com.chitik.telegram.nativebridge.GlobalMessageSearchResultUi
 import com.chitik.telegram.nativebridge.mediaSendForChat
@@ -464,6 +465,39 @@ private fun TelegramRustApp(
     var forwardingSourceChatId by remember { mutableLongStateOf(0L) }
     var forwardingMessageIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var profilePeerId by rememberSaveable { mutableLongStateOf(0L) }
+    // Invite URLs stay in ordinary in-memory Compose state and never enter saved instance state.
+    var profileInviteLink by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var profileInviteLinkStatus by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    val currentProfilePeerId by rememberUpdatedState(profilePeerId)
+    LaunchedEffect(profilePeerId) {
+        profileInviteLink = profileInviteLink?.takeIf { it.first == profilePeerId }
+        profileInviteLinkStatus = profileInviteLinkStatus?.takeIf { it.first == profilePeerId }
+    }
+    LaunchedEffect(state.authorization) {
+        if (state.authorization != AuthorizationUiStep.Ready) {
+            profileInviteLink = null
+            profileInviteLinkStatus = null
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.inviteLinkEvents.collect { event ->
+            when (event) {
+                is ChatInviteLinkNativeEvent.Exported -> {
+                    if (currentProfilePeerId == event.chatId) {
+                        profileInviteLink = event.chatId to event.link
+                        profileInviteLinkStatus = null
+                    }
+                }
+                is ChatInviteLinkNativeEvent.Revoked -> {
+                    if (profileInviteLink?.first == event.chatId) profileInviteLink = null
+                    if (currentProfilePeerId == event.chatId) {
+                        profileInviteLinkStatus = event.chatId to "Invite link revoked"
+                    }
+                }
+                is ChatInviteLinkNativeEvent.Failed -> Unit
+            }
+        }
+    }
     var previousAuthorizationReady by remember { mutableStateOf(state.authorization == AuthorizationUiStep.Ready) }
     LaunchedEffect(state.selectionGeneration, state.authorization) {
         showForwardTargets = false
@@ -908,6 +942,16 @@ private fun TelegramRustApp(
             canBanUsers = state.chatCapabilities[profilePeerId]?.canBanUsers,
             accountUserId = state.accountUserId,
             onKickMember = viewModel::kickChatMember,
+            inviteLink = profileInviteLink?.takeIf { it.first == profilePeerId }?.second,
+            inviteLinkBusy = state.inviteLinkPendingChatId == profilePeerId,
+            inviteLinkStatus = profileInviteLinkStatus?.takeIf { it.first == profilePeerId }?.second
+                ?: state.inviteLinkError?.takeIf { state.inviteLinkErrorChatId == profilePeerId },
+            onExportInviteLink = { chatId ->
+                viewModel.exportChatInviteLink(chatId, state.profiles[chatId]?.canInviteUsers)
+            },
+            onRevokeInviteLink = { chatId, link ->
+                viewModel.revokeChatInviteLink(chatId, link, state.profiles[chatId]?.canInviteUsers)
+            },
         )
     }
     if (showForwardTargets) {
