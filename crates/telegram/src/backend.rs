@@ -1586,13 +1586,13 @@ impl GrammersBackend {
                         "only groups and channels have editable descriptions".into(),
                     ));
                 }
-                let chat_peer = self
-                    .client
-                    .resolve_peer(chat_ref.clone())
-                    .await
-                    .map_err(|error| {
-                        crate::error::api_error("load chat description permissions", error)
-                    })?;
+                let chat_peer =
+                    self.client
+                        .resolve_peer(chat_ref.clone())
+                        .await
+                        .map_err(|error| {
+                            crate::error::api_error("load chat description permissions", error)
+                        })?;
                 let capabilities = crate::capabilities::from_peer(&chat_peer, chat_id);
                 require_change_info_permission(&capabilities)?;
 
