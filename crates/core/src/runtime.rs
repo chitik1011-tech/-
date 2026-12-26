@@ -1090,6 +1090,12 @@ fn operation_error_events(command: &CoreCommand, error: CoreError) -> Vec<CoreEv
                 error: error.to_string(),
             }]
         }
+        CoreCommand::ExportChatInviteLink { .. } | CoreCommand::RevokeChatInviteLink { .. } => {
+            // RPC errors can echo the request URL, which is a bearer secret.
+            vec![CoreEvent::Error(
+                "chat invite link operation failed".to_owned(),
+            )]
+        }
         _ => vec![CoreEvent::Error(error.to_string())],
     }
 }
@@ -2807,5 +2813,36 @@ mod message_tombstone_restore_tests {
             restored.message_history[&7].requested_before_message_id,
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod invite_link_error_redaction_tests {
+    use super::operation_error_events;
+    use crate::{
+        command::CoreCommand, error::CoreError, event::CoreEvent, invite_link::SecretInviteLink,
+    };
+
+    #[test]
+    fn invite_link_operation_errors_never_echo_bearer_urls() {
+        let secret = "https://t.me/+sensitive-invite-token";
+        for command in [
+            CoreCommand::ExportChatInviteLink { chat_id: -42 },
+            CoreCommand::RevokeChatInviteLink {
+                chat_id: -42,
+                link: SecretInviteLink::new(secret),
+            },
+        ] {
+            let events = operation_error_events(
+                &command,
+                CoreError::Backend(format!("transport rejected request URL {secret}")),
+            );
+            let json = serde_json::to_string(&events).unwrap();
+            assert!(!json.contains(secret));
+            assert_eq!(
+                events,
+                vec![CoreEvent::Error("chat invite link operation failed".into())]
+            );
+        }
     }
 }

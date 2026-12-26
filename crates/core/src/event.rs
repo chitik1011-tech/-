@@ -7,6 +7,7 @@ use crate::{
     connection_machine::{ConnectionToken, LinkEvent},
     contacts::Contact,
     forwarding::ForwardMessagesResult,
+    invite_link::SecretInviteLink,
     model::{
         AccountState, AttachmentDownloadState, AuthorizationState, ChatActivityKind, ChatSummary,
         LoginCodeDeliveryMethod, MessageReaction, MessageSummary, PeerProfile, ReactionRevision,
@@ -169,6 +170,15 @@ pub enum CoreEvent {
         chat_id: i64,
         user_id: i64,
     },
+    /// Export completion containing a bearer secret; transient and never reduced into CoreState or SQLite.
+    ChatInviteLinkExported {
+        chat_id: i64,
+        link: SecretInviteLink,
+    },
+    /// Revoke completion; transient and never reduced into CoreState or SQLite.
+    ChatInviteLinkRevoked {
+        chat_id: i64,
+    },
     /// Telegram accepted the new group or channel title.
     ChatTitleChanged {
         chat_id: i64,
@@ -323,6 +333,8 @@ impl CoreEvent {
             Self::ChatLeft { .. } => "chat_left",
             Self::ChatMemberInvited { .. } => "chat_member_invited",
             Self::ChatMemberKicked { .. } => "chat_member_kicked",
+            Self::ChatInviteLinkExported { .. } => "chat_invite_link_exported",
+            Self::ChatInviteLinkRevoked { .. } => "chat_invite_link_revoked",
             Self::ChatTitleChanged { .. } => "chat_title_changed",
             Self::ChatArchived { .. } => "chat_archived",
             Self::ChatMuted { .. } => "chat_muted",
@@ -369,6 +381,8 @@ impl CoreEvent {
                 | Self::ChatActivityExpired { .. }
                 | Self::ReactionOperationSucceeded { .. }
                 | Self::ReactionOperationFailed { .. }
+                | Self::ChatInviteLinkExported { .. }
+                | Self::ChatInviteLinkRevoked { .. }
         )
     }
 

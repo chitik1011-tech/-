@@ -98,6 +98,10 @@ When persisted state is restored, transient runtime fields are normalized: the r
 
 Android owns the choice of storage path. The core does not assume a platform-specific directory.
 
+## Chat invite links
+
+`ExportChatInviteLink` and `RevokeChatInviteLink` invoke backend RPCs. An exported link is a bearer secret: `SecretInviteLink` serializes only when explicitly crossing the command/event wire and redacts its value from `Debug`. The `ChatInviteLinkExported` and `ChatInviteLinkRevoked` events are transient completion events; they are not reduced into `CoreState` and are never written to SQLite or the JSON state store. Do not copy invite links into error messages or logs.
+
 ## JSON wire format
 
 Commands and events use an adjacent tagged representation with:

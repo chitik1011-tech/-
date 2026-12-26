@@ -364,6 +364,9 @@ impl CoreState {
             CoreEvent::AuthorizationCodeDeliveryChanged(_) => {
                 // Login delivery metadata is transient UI state, never persisted.
             }
+            CoreEvent::ChatInviteLinkExported { .. } | CoreEvent::ChatInviteLinkRevoked { .. } => {
+                // Invite-link operations return bearer secrets/results to subscribers only.
+            }
             CoreEvent::ConnectionSessionStarted => {
                 self.connection_machine.start_session();
                 self.connection_state = self.connection_machine.transport_state();

@@ -56,6 +56,15 @@ pub enum CoreCommand {
         chat_id: i64,
         user_id: i64,
     },
+    /// Export the primary Telegram invite link for a group, supergroup, or channel.
+    ExportChatInviteLink {
+        chat_id: i64,
+    },
+    /// Revoke a previously exported Telegram invite link.
+    RevokeChatInviteLink {
+        chat_id: i64,
+        link: crate::invite_link::SecretInviteLink,
+    },
     /// Change a group, supergroup, or channel title.
     EditChatTitle {
         chat_id: i64,
@@ -258,6 +267,8 @@ impl CoreCommand {
             Self::JoinChat { .. } => "join_chat",
             Self::InviteUserToChat { .. } => "invite_user_to_chat",
             Self::KickChatMember { .. } => "kick_chat_member",
+            Self::ExportChatInviteLink { .. } => "export_chat_invite_link",
+            Self::RevokeChatInviteLink { .. } => "revoke_chat_invite_link",
             Self::EditChatTitle { .. } => "edit_chat_title",
             Self::LoadContacts { .. } => "load_contacts",
             Self::AddContactByUsername { .. } => "add_contact_by_username",
@@ -621,6 +632,15 @@ impl CoreCommand {
                     Err(CoreError::InvalidInput(
                         "kick target user id must be positive".into(),
                     ))
+                } else {
+                    Ok(())
+                }
+            }
+            Self::ExportChatInviteLink { chat_id } => validate_chat_id(*chat_id),
+            Self::RevokeChatInviteLink { chat_id, link } => {
+                validate_chat_id(*chat_id)?;
+                if link.as_str().trim().is_empty() {
+                    Err(CoreError::InvalidInput("invite link is empty".into()))
                 } else {
                     Ok(())
                 }
