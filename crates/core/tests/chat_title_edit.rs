@@ -70,3 +70,57 @@ fn title_changed_event_updates_cached_dialog_and_profile() {
         Some("New title")
     );
 }
+
+#[test]
+fn edit_chat_about_validates_and_round_trips_on_wire() {
+    use tg_mobile_core::{CoreCommand::EditChatAbout, MAX_CHAT_ABOUT_CHARS};
+
+    let command = EditChatAbout {
+        chat_id: -42,
+        about: "  A short description  ".into(),
+    };
+    assert_eq!(command.kind(), "edit_chat_about");
+    assert!(command.validate().is_ok());
+    assert_eq!(
+        decode_command(&serde_json::to_string(&command).unwrap()).unwrap(),
+        command
+    );
+    assert!(EditChatAbout {
+        chat_id: 0,
+        about: String::new(),
+    }
+    .validate()
+    .is_err());
+    assert!(EditChatAbout {
+        chat_id: -42,
+        about: "💬".repeat(MAX_CHAT_ABOUT_CHARS + 1),
+    }
+    .validate()
+    .is_err());
+    assert!(EditChatAbout {
+        chat_id: -42,
+        about: String::new(),
+    }
+    .validate()
+    .is_ok());
+}
+
+#[test]
+fn chat_about_changed_updates_cached_profile_bio() {
+    let mut state = CoreState::default();
+    let mut profile = PeerProfile::unknown(-42);
+    profile.bio = Some("Old description".into());
+    state.reduce(&CoreEvent::ProfileUpdated(profile));
+
+    let event = CoreEvent::ChatAboutChanged {
+        chat_id: -42,
+        about: "New description".into(),
+    };
+    assert!(encode_event(&event).unwrap().contains("chat_about_changed"));
+    state.reduce(&event);
+
+    assert_eq!(
+        state.profiles.get(&-42).unwrap().bio.as_deref(),
+        Some("New description")
+    );
+}
