@@ -224,7 +224,11 @@ mod tests {
             task.await.unwrap().unwrap();
         }
 
-        let restored = store.load().await.unwrap().expect("save should create state file");
+        let restored = store
+            .load()
+            .await
+            .unwrap()
+            .expect("save should create state file");
         let saved_marker = restored.last_error.expect("saved state should remain valid");
         assert!(saved_marker.starts_with("writer-"));
         assert_eq!(saved_marker.len(), "writer-0-".len() + 128 * 1024);
