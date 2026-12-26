@@ -239,6 +239,21 @@ impl GrammersBackend {
     pub async fn connect(config: TelegramConfig) -> tg_mobile_core::Result<Self> {
         config.validate().map_err(CoreError::from)?;
 
+        let media_cache_root = config
+            .session_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("media-cache");
+        // Finish fallible setup before starting the background SenderPool runner.
+        // Otherwise a cache initialization error would detach a live pool task from
+        // a backend that never gets constructed.
+        let media_cache = MediaCache::new(CacheConfig {
+            root: media_cache_root,
+            max_bytes: MEDIA_CACHE_MAX_BYTES,
+        })
+        .map_err(|error| {
+            CoreError::Backend(format!("could not initialize media cache: {error}"))
+        })?;
         let session = Arc::new(
             SqliteSession::open(&config.session_path)
                 .await
@@ -255,18 +270,6 @@ impl GrammersBackend {
         let (update_tx, _) = broadcast::channel(config.update_channel_capacity);
         let (core_update_tx, core_update_rx) = backend_update_channel();
         let (connection_token_tx, _) = watch::channel(None);
-        let media_cache_root = config
-            .session_path
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join("media-cache");
-        let media_cache = MediaCache::new(CacheConfig {
-            root: media_cache_root,
-            max_bytes: MEDIA_CACHE_MAX_BYTES,
-        })
-        .map_err(|error| {
-            CoreError::Backend(format!("could not initialize media cache: {error}"))
-        })?;
 
         Ok(Self {
             config,
@@ -2834,6 +2837,7 @@ mod download_cancel_race_tests {
 
 #[cfg(test)]
 mod sqlite_session_persistence_tests {
+    use super::{GrammersBackend, TelegramConfig};
     use std::{
         net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6},
         path::PathBuf,
@@ -2903,6 +2907,28 @@ mod sqlite_session_persistence_tests {
                 .dc_option(dc_option.id)
                 .expect("read DC option after reopen"),
             Some(dc_option)
+        );
+    }
+
+    #[tokio::test]
+    async fn media_cache_error_does_not_create_session_database() {
+        let temporary_directory = TemporarySessionDirectory::new();
+        let cache_path = temporary_directory.0.join("media-cache");
+        std::fs::write(&cache_path, b"not a directory")
+            .expect("create a file where the media cache directory should be");
+        let session_path = temporary_directory.0.join("session.sqlite3");
+
+        let result = GrammersBackend::connect(TelegramConfig::new(
+            1,
+            "test-api-hash",
+            session_path.clone(),
+        ))
+        .await;
+
+        assert!(result.is_err());
+        assert!(
+            !session_path.exists(),
+            "a rejected cache must not leave a newly-created Telegram session database"
         );
     }
 }
