@@ -1,6 +1,7 @@
 package com.chitik.telegram
 
 import androidx.compose.ui.graphics.Color
+import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,7 +43,7 @@ class TelegramDesignSystemTest {
         fun linearize(channel: Float): Double {
             val value = channel.toDouble()
             return if (value <= 0.04045) value / 12.92 else
-                ((value + 0.055) / 1.055).let { it * it * it * it }
+                ((value + 0.055) / 1.055).pow(2.4)
         }
 
         return 0.2126 * linearize(color.red) +
