@@ -1949,28 +1949,19 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
             "chats_page_loading" -> _state.update { it.reduceChatPageLoading(payload) }
             "chats_page_loaded" -> _state.update { it.reduceChatPageLoaded(payload) }
             "chats_page_failed" -> _state.update { it.reduceChatPageFailed(payload) }
-            "chat_invite_link_exported" -> {
-                val body = runCatching { JSONObject(payload).optJSONObject("payload") }.getOrNull()
-                val chatId = body?.optLong("chat_id", 0L) ?: 0L
-                val link = body?.optString("link")?.takeIf(String::isNotBlank)
-                if (chatId != 0L && link != null) {
-                    completeInviteLinkOperation(
-                        chatId,
+            "chat_invite_link_exported", "chat_invite_link_revoked" -> {
+                when (val event = parseChatInviteLinkNativeEvent(type, payload)) {
+                    is ChatInviteLinkNativeEvent.Exported -> completeInviteLinkOperation(
+                        event.chatId,
                         ChatInviteLinkOperation.EXPORT,
-                        ChatInviteLinkNativeEvent.Exported(chatId, link),
+                        event,
                     )
-                }
-            }
-            "chat_invite_link_revoked" -> {
-                val chatId = runCatching {
-                    JSONObject(payload).optJSONObject("payload")?.optLong("chat_id", 0L)
-                }.getOrNull() ?: 0L
-                if (chatId != 0L) {
-                    completeInviteLinkOperation(
-                        chatId,
+                    is ChatInviteLinkNativeEvent.Revoked -> completeInviteLinkOperation(
+                        event.chatId,
                         ChatInviteLinkOperation.REVOKE,
-                        ChatInviteLinkNativeEvent.Revoked(chatId),
+                        event,
                     )
+                    is ChatInviteLinkNativeEvent.Failed, null -> Unit
                 }
             }
             "profile_updated" -> {
