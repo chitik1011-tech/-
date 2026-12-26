@@ -950,7 +950,7 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
 
     private fun failInviteLinkOperation(chatId: Long, operation: ChatInviteLinkOperation) {
         val matched = synchronized(inviteLinkOperationLock) {
-            if (pendingInviteLinkOperation != chatId to operation) return@synchronized false
+            if (pendingInviteLinkOperation != (chatId to operation)) return@synchronized false
             pendingInviteLinkOperation = null
             _state.update {
                 it.copy(
