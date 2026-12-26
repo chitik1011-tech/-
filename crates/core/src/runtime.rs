@@ -1520,6 +1520,39 @@ mod capability_tests {
     }
 
     #[test]
+    fn changing_chat_about_requires_authoritative_change_info_right() {
+        let command = CoreCommand::EditChatAbout {
+            chat_id: -12,
+            about: "Description".into(),
+        };
+        let mut state = CoreState::default();
+        state.account.authorization = crate::model::AuthorizationState::Ready;
+        assert!(command_capability_error(&command, &state).is_some());
+
+        state.chat_capabilities.insert(
+            -12,
+            ChatCapabilities {
+                chat_id: -12,
+                chat_kind: ChatKind::Supergroup,
+                can_change_info: CapabilityValue::Unknown,
+                ..ChatCapabilities::default()
+            },
+        );
+        assert!(command_capability_error(&command, &state).is_some());
+
+        state.chat_capabilities.insert(
+            -12,
+            ChatCapabilities {
+                chat_id: -12,
+                chat_kind: ChatKind::Channel,
+                can_change_info: CapabilityValue::Known(true),
+                ..ChatCapabilities::default()
+            },
+        );
+        assert_eq!(command_capability_error(&command, &state), None);
+    }
+
+    #[test]
     fn changing_chat_title_requires_authoritative_change_info_right() {
         let command = CoreCommand::EditChatTitle {
             chat_id: -12,
