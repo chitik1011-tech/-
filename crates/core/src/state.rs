@@ -428,7 +428,12 @@ impl CoreState {
                     }
                 }
                 self.account.chats = refreshed_chats;
-                let chat_ids = chats.iter().map(|chat| chat.id).collect::<BTreeSet<_>>();
+                let chat_ids = self
+                    .account
+                    .chats
+                    .iter()
+                    .map(|chat| chat.id)
+                    .collect::<BTreeSet<_>>();
                 self.chat_capabilities
                     .retain(|chat_id, _| chat_ids.contains(chat_id));
                 // Bound pin snapshots and per-chat ordering metadata to the recent dialog cache.
