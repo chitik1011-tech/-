@@ -612,7 +612,7 @@ impl MockTelegramBackend {
                 Err(CoreError::Backend(
                     "chat invite link operations require the Telegram MTProto backend".into(),
                 ))
-            },
+            }
             CoreCommand::Logout => {
                 self.authorization = AuthorizationState::Closed;
                 Ok(vec![CoreEvent::AuthorizationChanged(
