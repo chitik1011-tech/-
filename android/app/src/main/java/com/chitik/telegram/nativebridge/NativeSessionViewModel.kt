@@ -21,6 +21,10 @@ import com.chitik.telegram.deliveryAfterPhoneRequest
 import com.chitik.telegram.parseLoginCodeDeliveryEvent
 import com.chitik.telegram.ChatListEntry
 import com.chitik.telegram.ChatListPreview
+import com.chitik.telegram.applyChatAboutChange
+import com.chitik.telegram.canEditChatAbout
+import com.chitik.telegram.parseChatAboutChange
+import com.chitik.telegram.pendingChatAboutAfterEvent
 import com.chitik.telegram.ChatCapabilitiesUi
 import com.chitik.telegram.parseChatCapabilities
 import com.chitik.telegram.ConversationMessageUi
@@ -114,6 +118,7 @@ data class NativeUiState(
     val inviteLinkPendingOperation: ChatInviteLinkOperation? = null,
     val inviteLinkErrorChatId: Long? = null,
     val inviteLinkError: String? = null,
+    val chatAboutPendingChatId: Long? = null,
     val contacts: List<ContactListEntry> = emptyList(),
     val contactTotal: Int = 0,
     val contactsLoading: Boolean = false,
@@ -347,6 +352,7 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
     internal val inviteLinkEvents: Flow<ChatInviteLinkNativeEvent> = inviteLinkEventChannel.receiveAsFlow()
     private val inviteLinkOperationLock = Any()
     private var pendingInviteLinkOperation: Pair<Long, ChatInviteLinkOperation>? = null
+    private val chatAboutOperationLock = Any()
 
     private val lifecycle = NativeSessionLifecycle()
     private val voiceRecorder = VoiceMessageRecorder(application)
@@ -872,6 +878,35 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
                     profileLoadingPeerId = null,
                     profileError = it.error ?: "Rust rejected the profile request",
                 )
+            }
+        }
+    }
+
+    fun editChatAbout(chatId: Long, about: String) {
+        val current = _state.value
+        if (!canEditChatAbout(current.profiles[chatId]?.kind, current.chatCapabilities[chatId]?.canChangeInfo)) return
+        val started = synchronized(chatAboutOperationLock) {
+            if (_state.value.chatAboutPendingChatId != null) false
+            else {
+                _state.update { it.copy(chatAboutPendingChatId = chatId, error = null) }
+                true
+            }
+        }
+        if (!started) return
+        val accepted = sendCommand(
+            JSONObject()
+                .put("type", "edit_chat_about")
+                .put("payload", JSONObject().put("chat_id", chatId).put("about", about))
+                .toString(),
+        )
+        if (!accepted) {
+            synchronized(chatAboutOperationLock) {
+                _state.update {
+                    it.copy(
+                        chatAboutPendingChatId = pendingChatAboutAfterEvent(it.chatAboutPendingChatId, chatId),
+                        error = it.error ?: "Rust rejected the description update",
+                    )
+                }
             }
         }
     }
@@ -1979,6 +2014,21 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
                     is ChatInviteLinkNativeEvent.Failed, null -> Unit
                 }
             }
+            "chat_about_changed" -> {
+                val change = parseChatAboutChange(payload)
+                _state.update { current ->
+                    current.copy(
+                        profiles = change?.let { applyChatAboutChange(current.profiles, it) } ?: current.profiles,
+                        chatAboutPendingChatId = pendingChatAboutAfterEvent(
+                            current.chatAboutPendingChatId,
+                            change?.chatId,
+                        ),
+                        lastEventType = type,
+                        lastEventPayload = if (change == null) "" else payload,
+                        error = if (change != null) null else current.error,
+                    )
+                }
+            }
             "profile_updated" -> {
                 val profile = runCatching {
                     val root = JSONObject(payload).optJSONObject("payload") ?: JSONObject()
@@ -2376,6 +2426,7 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
                 _state.update {
                     it.copy(
                         busy = false,
+                        chatAboutPendingChatId = null,
                         profileLoadingPeerId = if (it.profileLoadingPeerId != null) null else it.profileLoadingPeerId,
                         profileError = if (it.profileLoadingPeerId != null) message else it.profileError,
                         contactsLoading = false,
