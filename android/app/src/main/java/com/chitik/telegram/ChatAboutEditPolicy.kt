@@ -30,5 +30,7 @@ internal fun applyChatAboutChange(
     return profiles + (change.chatId to profile.copy(bio = normalizedChatAbout(change.about)))
 }
 
+internal fun canStartChatAboutEdit(pendingChatId: Long?): Boolean = pendingChatId == null
+
 internal fun pendingChatAboutAfterEvent(pendingChatId: Long?, eventChatId: Long?): Long? =
     if (pendingChatId != null && pendingChatId == eventChatId) null else pendingChatId
