@@ -1827,6 +1827,8 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
                 eventType = type,
                 payload = payload,
                 authorized = _state.value.authorization == AuthorizationUiStep.Ready,
+                accountIdentityResolved = _state.value.accountIdentityResolved,
+                accountUserId = _state.value.accountUserId,
             ) ?: return@withStableVisibility
             val accountUserId = _state.value.accountUserId
                 ?.takeIf { _state.value.accountIdentityResolved && it > 0L }
