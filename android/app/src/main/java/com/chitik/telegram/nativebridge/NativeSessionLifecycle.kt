@@ -122,8 +122,9 @@ internal class NativeSessionLifecycle {
             }
             "chats_loaded" -> chatsPending = false
             "error" -> {
+                // Error is not correlated with a command. It may belong to any later operation,
+                // so only release a still-pending start; an acknowledged start stays sent.
                 startPending = false
-                startSent = false
                 chatsPending = false
             }
             "stopped" -> resetCommandFlags()
