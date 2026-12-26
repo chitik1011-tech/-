@@ -36,6 +36,7 @@ import com.chitik.telegram.ConversationPollOptionUi
 import com.chitik.telegram.ConversationPollUi
 import com.chitik.telegram.PeerProfileUi
 import com.chitik.telegram.ChatMemberUi
+import com.chitik.telegram.chatMemberRemovalCommand
 import com.chitik.telegram.notifications.NotificationCleanupPolicy
 import com.chitik.telegram.notifications.NotificationCancellation
 import com.chitik.telegram.notifications.NotificationCancellationPolicy
@@ -866,6 +867,20 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
         )
         if (!accepted) {
             _state.update { it.copy(error = it.error ?: "Rust rejected the leave request") }
+        }
+    }
+
+    fun kickChatMember(chatId: Long, userId: Long) {
+        val current = _state.value
+        val command = chatMemberRemovalCommand(
+            chatId = chatId,
+            profile = current.profiles[chatId],
+            userId = userId,
+            canBanUsers = current.chatCapabilities[chatId]?.canBanUsers,
+            accountUserId = current.accountUserId,
+        ) ?: return
+        if (!sendCommand(command)) {
+            _state.update { it.copy(error = it.error ?: "Rust rejected the member removal request") }
         }
     }
 
