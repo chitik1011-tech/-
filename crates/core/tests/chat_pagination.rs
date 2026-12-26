@@ -225,14 +225,6 @@ fn reconnect_snapshot_keeps_the_cached_tail_of_loaded_dialog_pages() {
         next_cursor: None,
     }));
     assert_eq!(state.account.chats.len(), 120);
-    state.chat_capabilities.insert(
-        120,
-        ChatCapabilities {
-            chat_id: 120,
-            ..ChatCapabilities::default()
-        },
-    );
-
     state.reduce(&CoreEvent::ConnectionSessionStarted);
     let token = state.connection_machine.token();
     state.reduce(&CoreEvent::ConnectionLifecycle {
@@ -243,6 +235,13 @@ fn reconnect_snapshot_keeps_the_cached_tail_of_loaded_dialog_pages() {
         token,
         event: LinkEvent::SyncStarted,
     });
+    state.chat_capabilities.insert(
+        120,
+        ChatCapabilities {
+            chat_id: 120,
+            ..ChatCapabilities::default()
+        },
+    );
     state.reduce(&CoreEvent::ChatsLoaded(
         (1..=100)
             .map(|id| chat(id, &format!("refreshed {id}"), 0))
