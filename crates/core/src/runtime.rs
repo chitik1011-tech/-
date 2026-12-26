@@ -1276,6 +1276,25 @@ fn command_capability_error(command: &CoreCommand, state: &CoreState) -> Option<
             }
             None
         }
+        CoreCommand::EditChatAbout { chat_id, .. } => {
+            let Some(capabilities) = state.chat_capabilities.get(chat_id) else {
+                return Some(
+                    "Telegram has not confirmed change-info permission; refresh chats first".into(),
+                );
+            };
+            if !matches!(
+                capabilities.chat_kind,
+                ChatKind::Group | ChatKind::Supergroup | ChatKind::Channel
+            ) {
+                return Some("Only groups and channels have editable descriptions".into());
+            }
+            if !capabilities.allows(ChatAction::ChangeInfo) {
+                return Some(
+                    "Telegram has not confirmed that you can change this chat's description".into(),
+                );
+            }
+            None
+        }
         _ => None,
     }
 }
