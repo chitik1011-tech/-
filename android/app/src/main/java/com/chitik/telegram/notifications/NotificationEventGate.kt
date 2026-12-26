@@ -17,8 +17,14 @@ internal class NotificationEventGate(
         eventType: String,
         payload: String,
         authorized: Boolean,
+        accountIdentityResolved: Boolean = true,
+        accountUserId: Long? = 1L,
     ): NotificationWireParser.Incoming? {
-        if (!authorized || eventType != "message_added") return null
+        // Do not mark the message as seen until an authoritative account scope is available.
+        if (!authorized || !accountIdentityResolved || accountUserId == null || accountUserId <= 0L) {
+            return null
+        }
+        if (eventType != "message_added") return null
         val message = NotificationWireParser.parseLiveMessage(payload) ?: return null
         val identity = NotificationDecisionPlanner.Identity(
             session = generation,
