@@ -21,8 +21,9 @@ use tg_mobile_core::{
     BackendUpdateSender, ChatAction, ChatJoinTarget, ConnectionToken, CoreCommand, CoreError,
     CoreEvent, DownloadState, ForwardMessagesResult, ForwardOutcome, MessageLinkResolution,
     MessagePeer, MessageSummary, OutgoingMediaAttachment, OutgoingSend, PeerReference,
-    PeerResolution, SecretInviteLink, TelegramBackend, TransferDirection, TransferError, TransferManager,
-    TransferState, TransferToken, UploadState, backend_update_channel, parse_chat_join_target,
+    PeerResolution, SecretInviteLink, TelegramBackend, TransferDirection, TransferError,
+    TransferManager, TransferState, TransferToken, UploadState, backend_update_channel,
+    parse_chat_join_target,
 };
 use tokio::{
     sync::{broadcast, mpsc, watch},
@@ -1581,13 +1582,13 @@ impl GrammersBackend {
                     .await
                     .ok_or(TelegramBackendError::UnknownChat(chat_id))?;
                 require_chat_invite_link_peer_kind(chat_ref.id.kind())?;
-                let chat_peer = self
-                    .client
-                    .resolve_peer(chat_ref.clone())
-                    .await
-                    .map_err(|error| {
-                        crate::error::api_error("load chat invite permissions", error)
-                    })?;
+                let chat_peer =
+                    self.client
+                        .resolve_peer(chat_ref.clone())
+                        .await
+                        .map_err(|error| {
+                            crate::error::api_error("load chat invite permissions", error)
+                        })?;
                 let capabilities = crate::capabilities::from_peer(&chat_peer, chat_id);
                 require_invite_permission(&capabilities)?;
 
@@ -2409,9 +2410,7 @@ impl GrammersBackend {
 
 /// Permission snapshots are advisory only when they explicitly say `true`;
 /// unknown or denied rights must never issue a member-management RPC.
-fn require_chat_invite_link_peer_kind(
-    peer_kind: PeerKind,
-) -> tg_mobile_core::Result<()> {
+fn require_chat_invite_link_peer_kind(peer_kind: PeerKind) -> tg_mobile_core::Result<()> {
     if matches!(peer_kind, PeerKind::Chat | PeerKind::Channel) {
         Ok(())
     } else {
@@ -2595,9 +2594,9 @@ mod chat_invite_link_tests {
     #[test]
     fn exported_invite_response_extracts_and_redacts_the_link() {
         let link = "https://t.me/+sensitive-secret";
-        let result = exported_chat_invite_link(
-            tl::enums::ExportedChatInvite::ChatInviteExported(exported_invite(link)),
-        )
+        let result = exported_chat_invite_link(tl::enums::ExportedChatInvite::ChatInviteExported(
+            exported_invite(link),
+        ))
         .expect("exported invite should contain a link");
 
         assert_eq!(result.as_str(), link);
@@ -2606,10 +2605,9 @@ mod chat_invite_link_tests {
 
     #[test]
     fn public_join_request_result_fails_without_inventing_a_link() {
-        let error = exported_chat_invite_link(
-            tl::enums::ExportedChatInvite::ChatInvitePublicJoinRequests,
-        )
-        .expect_err("public join requests do not contain a link");
+        let error =
+            exported_chat_invite_link(tl::enums::ExportedChatInvite::ChatInvitePublicJoinRequests)
+                .expect_err("public join requests do not contain a link");
 
         assert!(matches!(error, CoreError::Backend(message)
             if message.contains("without an invite link")));
