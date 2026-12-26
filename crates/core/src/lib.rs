@@ -11,6 +11,7 @@ pub mod contacts;
 pub mod error;
 pub mod event;
 pub mod forwarding;
+pub mod invite_link;
 pub mod mock;
 pub mod model;
 pub mod peer;
@@ -49,6 +50,7 @@ pub use contacts::{
 };
 pub use error::{CoreError, Result};
 pub use event::{CoreEvent, MessageMutationAction};
+pub use invite_link::SecretInviteLink;
 pub use forwarding::{
     ForwardMessagesRequest, ForwardMessagesResult, ForwardOutcome, MAX_FORWARD_MESSAGES,
 };
