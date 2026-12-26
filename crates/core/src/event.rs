@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    invite_link::SecretInviteLink,
     capabilities::ChatCapabilities,
     chat_pagination::ChatPage,
     connection::ConnectionState,
     connection_machine::{ConnectionToken, LinkEvent},
     contacts::Contact,
     forwarding::ForwardMessagesResult,
+    invite_link::SecretInviteLink,
     model::{
         AccountState, AttachmentDownloadState, AuthorizationState, ChatActivityKind, ChatSummary,
         LoginCodeDeliveryMethod, MessageReaction, MessageSummary, PeerProfile, ReactionRevision,
