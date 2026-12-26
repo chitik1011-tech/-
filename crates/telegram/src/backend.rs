@@ -1616,13 +1616,13 @@ impl GrammersBackend {
                     .await
                     .ok_or(TelegramBackendError::UnknownChat(chat_id))?;
                 require_chat_invite_link_peer_kind(chat_ref.id.kind())?;
-                let chat_peer = self
-                    .client
-                    .resolve_peer(chat_ref.clone())
-                    .await
-                    .map_err(|error| {
-                        crate::error::api_error("load chat invite permissions", error)
-                    })?;
+                let chat_peer =
+                    self.client
+                        .resolve_peer(chat_ref.clone())
+                        .await
+                        .map_err(|error| {
+                            crate::error::api_error("load chat invite permissions", error)
+                        })?;
                 let capabilities = crate::capabilities::from_peer(&chat_peer, chat_id);
                 require_invite_permission(&capabilities)?;
 
