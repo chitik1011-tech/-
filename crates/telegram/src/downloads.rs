@@ -269,6 +269,11 @@ fn write_download_chunk(
     if expected_size.is_some_and(|expected| next_total > expected) {
         return Err("Telegram media exceeded its advertised size".into());
     }
+    if next_total > cache_limit {
+        return Err(format!(
+            "media is larger than the {cache_limit}-byte download cache limit"
+        ));
+    }
     writer.write_all(chunk).map_err(|error| {
         if error.kind() == std::io::ErrorKind::FileTooLarge {
             format!("media is larger than the {cache_limit}-byte download cache limit")
@@ -321,6 +326,10 @@ mod tests {
     static TEST_CACHE_ID: AtomicU64 = AtomicU64::new(0);
 
     fn test_cache() -> (PathBuf, MediaCache) {
+        test_cache_with_limit(1024)
+    }
+
+    fn test_cache_with_limit(max_bytes: u64) -> (PathBuf, MediaCache) {
         let root = std::env::temp_dir().join(format!(
             "tg-download-publication-{}-{}",
             std::process::id(),
@@ -328,7 +337,7 @@ mod tests {
         ));
         let cache = MediaCache::new(CacheConfig {
             root: root.clone(),
-            max_bytes: 1024,
+            max_bytes,
         })
         .expect("cache");
         (root, cache)
@@ -415,6 +424,30 @@ mod tests {
         assert!(validate_cache_size(Some(11), 10).is_err());
         assert!(validate_cache_size(Some(10), 10).is_ok());
         assert!(validate_cache_size(None, 10).is_ok());
+    }
+
+    #[test]
+    fn unknown_length_download_over_cache_limit_discards_staged_bytes() {
+        let (root, cache) = test_cache_with_limit(5);
+        let reference = "unknown-size-cache-overrun";
+        let mut writer = cache.begin_write(reference).expect("writer");
+
+        assert_eq!(
+            write_download_chunk(&mut writer, 0, b"abc", None, cache.max_bytes())
+                .expect("first chunk"),
+            3
+        );
+        assert_eq!(
+            write_download_chunk(&mut writer, 3, b"def", None, cache.max_bytes())
+                .expect_err("cache limit should be checked before writing the chunk"),
+            "media is larger than the 5-byte download cache limit"
+        );
+        drop(writer);
+
+        assert!(cache.get(reference).expect("lookup").is_none());
+        assert_eq!(cache.used_bytes().expect("cache size"), 0);
+        drop(cache);
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
