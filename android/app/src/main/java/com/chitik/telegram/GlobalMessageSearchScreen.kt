@@ -29,6 +29,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
@@ -98,11 +101,19 @@ fun GlobalMessageSearchScreen(
                 }
             }
 
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            globalMessageSearchAnnouncement(state)?.let { announcement ->
+                Text(
+                    text = announcement,
+                    color = if (!state.loading && !state.error.isNullOrBlank()) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             if (state.loading) {
                 CircularProgressIndicator()
-            } else if (state.query.isNotBlank() && state.results.isEmpty() && state.error == null) {
-                Text("No matching messages found.")
             }
 
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
