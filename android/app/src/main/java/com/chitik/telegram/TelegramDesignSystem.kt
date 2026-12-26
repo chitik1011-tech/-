@@ -23,6 +23,9 @@ object TelegramUiTokens {
     val chatPreviewTextSize = 15.sp
     val chatRowTextLineHeight = 20.sp
     val chatTimestampTextSize = 12.sp
+    /** Muted labels still meet WCAG AA contrast on light surfaces and search fields. */
+    val lightMutedText = Color(0xFF5F6B76)
+    val darkMutedText = Color(0xFF93A4B1)
     val horizontalInset = 12.dp
     val rowGap = 12.dp
     /** General/contact divider inset; chat rows use DialogCell's 72 dp start. */
@@ -56,7 +59,7 @@ private val telegramLight = lightColorScheme(
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF161C23),
     surfaceVariant = Color(0xFFF1F3F5),
-    onSurfaceVariant = Color(0xFF7D8995),
+    onSurfaceVariant = TelegramUiTokens.lightMutedText,
     outlineVariant = Color(0xFFE9EDF0),
 )
 private val telegramDark = darkColorScheme(
@@ -72,7 +75,7 @@ private val telegramDark = darkColorScheme(
     surface = Color(0xFF17212B),
     onSurface = Color(0xFFF1F3F5),
     surfaceVariant = Color(0xFF243340),
-    onSurfaceVariant = Color(0xFF93A4B1),
+    onSurfaceVariant = TelegramUiTokens.darkMutedText,
     outlineVariant = Color(0xFF2B3A47),
 )
 
