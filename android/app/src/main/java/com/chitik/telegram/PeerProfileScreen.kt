@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,6 +85,9 @@ fun PeerProfileDialog(
     inviteLinkStatus: String? = null,
     onExportInviteLink: (Long) -> Unit = {},
     onRevokeInviteLink: (Long, String) -> Unit = { _, _ -> },
+    canChangeInfo: Boolean? = null,
+    chatAboutBusy: Boolean = false,
+    onEditChatAbout: (Long, String) -> Unit = { _, _ -> },
     /** Returns to the already-open conversation so the user can message this peer. */
     onMessage: () -> Unit = onDismiss,
 ) {
@@ -92,6 +96,9 @@ fun PeerProfileDialog(
     var confirmLeave by remember(profile?.peerId) { mutableStateOf(false) }
     var confirmKickTarget by remember(profile?.peerId) { mutableStateOf<ChatMemberUi?>(null) }
     var confirmRevokeInviteLink by remember(profile?.peerId) { mutableStateOf(false) }
+    var showEditChatAbout by remember(profile?.peerId) { mutableStateOf(false) }
+    var confirmClearChatAbout by remember(profile?.peerId) { mutableStateOf(false) }
+    var chatAboutDraft by remember(profile?.peerId) { mutableStateOf(profile?.bio.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -132,7 +139,24 @@ fun PeerProfileDialog(
                             }
                         }
                     }
-                    details.bio?.let { ProfileInfoRow(label = "Bio", value = it) }
+                    if (profile.kind in setOf("basic_group", "supergroup", "channel")) {
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                ProfileInfoRow(label = "Description", value = details.bio ?: "No description")
+                            }
+                            if (canEditChatAbout(profile.kind, canChangeInfo)) {
+                                TextButton(
+                                    onClick = {
+                                        chatAboutDraft = profile.bio.orEmpty()
+                                        showEditChatAbout = true
+                                    },
+                                    enabled = !chatAboutBusy,
+                                ) { Text(if (profile.bio.isNullOrBlank()) "Add" else "Edit") }
+                            }
+                        }
+                    } else {
+                        details.bio?.let { ProfileInfoRow(label = "Bio", value = it) }
+                    }
                     details.memberCount?.let { ProfileInfoRow(label = "Members", value = it.toString()) }
                     if (profile.kind in setOf("basic_group", "supergroup", "channel")) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -276,6 +300,68 @@ fun PeerProfileDialog(
             }
         },
     )
+    if (showEditChatAbout && profile != null && canEditChatAbout(profile.kind, canChangeInfo)) {
+        AlertDialog(
+            onDismissRequest = { if (!chatAboutBusy) showEditChatAbout = false },
+            title = { Text("Edit description") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = chatAboutDraft,
+                        onValueChange = { chatAboutDraft = it },
+                        label = { Text("Description") },
+                        supportingText = {
+                            Text("${chatAboutDraft.codePointCount(0, chatAboutDraft.length)}/$MAX_CHAT_ABOUT_CHARS")
+                        },
+                        minLines = 2,
+                        maxLines = 5,
+                        enabled = !chatAboutBusy,
+                    )
+                    if (!profile.bio.isNullOrBlank()) {
+                        TextButton(onClick = { confirmClearChatAbout = true }, enabled = !chatAboutBusy) {
+                            Text("Clear description")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (canEditChatAbout(profile.kind, canChangeInfo)) {
+                            onEditChatAbout(profile.peerId, chatAboutDraft.trim())
+                        }
+                    },
+                    enabled = chatAboutSaveEnabled(profile.bio, chatAboutDraft, busy = chatAboutBusy) &&
+                        chatAboutDraft.isNotBlank(),
+                ) { Text(if (chatAboutBusy) "Saving…" else "Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditChatAbout = false }, enabled = !chatAboutBusy) { Text("Cancel") }
+            },
+        )
+    }
+    if (confirmClearChatAbout && profile != null &&
+        canEditChatAbout(profile.kind, canChangeInfo) && !profile.bio.isNullOrBlank()
+    ) {
+        AlertDialog(
+            onDismissRequest = { confirmClearChatAbout = false },
+            title = { Text("Clear description?") },
+            text = { Text("This removes the description from the group or channel profile.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearChatAbout = false
+                        showEditChatAbout = false
+                        onEditChatAbout(profile.peerId, "")
+                    },
+                    enabled = !chatAboutBusy,
+                ) { Text("Clear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearChatAbout = false }, enabled = !chatAboutBusy) { Text("Cancel") }
+            },
+        )
+    }
     if (confirmLeave && profile != null) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
