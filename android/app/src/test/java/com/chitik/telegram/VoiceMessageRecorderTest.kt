@@ -112,6 +112,35 @@ class VoiceMessageRecorderTest {
     }
 
     @Test
+    fun nextRecordingRemovesCrashOrphansAndPublishesOnlyFinalizedOggFile() {
+        val directory = Files.createTempDirectory("voice-orphan-cleanup").toFile()
+        val stalePartial = File(directory, "voice-stale.ogg.partial")
+            .apply { writeBytes(byteArrayOf(9, 9)) }
+        val unrelatedFile = File(directory, "keep.tmp").apply { writeBytes(byteArrayOf(7)) }
+        var now = 0L
+        val engine = FakeEngine(writePartialOnStart = true)
+        val recorder = controller(directory, clock = { now }, engineFactory = { engine })
+        try {
+            assertEquals(VoiceRecorderResult.RecordingStarted, recorder.start())
+            assertFalse(stalePartial.exists())
+            assertTrue(unrelatedFile.exists())
+            assertTrue(File(directory, "test-recording.ogg.partial").isFile)
+
+            now = 1_200L
+            val result = recorder.stop()
+            assertTrue(result is VoiceRecorderResult.RecordingReady)
+            val voice = (result as VoiceRecorderResult.RecordingReady).voice
+            assertEquals("test-recording.ogg", voice.fileName)
+            assertTrue(voice.file.isFile)
+            assertFalse(File(directory, "test-recording.ogg.partial").exists())
+            assertTrue(unrelatedFile.exists())
+        } finally {
+            recorder.close()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun startOrFinalizeFailureDeletesOutputAndReleasesEngine() {
         val directory = Files.createTempDirectory("voice-failure").toFile()
         val failedStart = FakeEngine(failStart = true, writePartialOnStart = true)

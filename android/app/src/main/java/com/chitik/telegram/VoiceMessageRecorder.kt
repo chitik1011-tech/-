@@ -125,7 +125,8 @@ internal class VoiceRecordingController(
             if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
                 return VoiceRecorderResult.Failed(VoiceRecorderFailure.OGG_OPUS_UNAVAILABLE)
             }
-            File(outputDirectory, fileName()).also { target ->
+            removeIncompleteRecordings()
+            File(outputDirectory, "${fileName()}$INCOMPLETE_RECORDING_SUFFIX").also { target ->
                 require(target.parentFile?.canonicalFile == outputDirectory.canonicalFile)
                 if (!target.createNewFile()) error("recording file already exists")
             }
@@ -189,14 +190,26 @@ internal class VoiceRecordingController(
             recording.file.delete()
             return VoiceRecorderResult.Failed(VoiceRecorderFailure.DURATION_OUT_OF_RANGE)
         }
-        val sizeBytes = recording.file.length()
-        if (!recording.file.isFile || sizeBytes <= 0L) {
+        if (!recording.file.isFile || recording.file.length() <= 0L) {
             recording.file.delete()
+            return VoiceRecorderResult.Failed(VoiceRecorderFailure.FINALIZATION_FAILED)
+        }
+        val completedFile = File(
+            outputDirectory,
+            recording.file.name.removeSuffix(INCOMPLETE_RECORDING_SUFFIX),
+        )
+        if (completedFile.exists() || !recording.file.renameTo(completedFile)) {
+            recording.file.delete()
+            return VoiceRecorderResult.Failed(VoiceRecorderFailure.FINALIZATION_FAILED)
+        }
+        val sizeBytes = completedFile.length()
+        if (!completedFile.isFile || sizeBytes <= 0L) {
+            completedFile.delete()
             return VoiceRecorderResult.Failed(VoiceRecorderFailure.FINALIZATION_FAILED)
         }
         return VoiceRecorderResult.RecordingReady(
             RecordedVoiceMessage(
-                recording.file,
+                completedFile,
                 durationMs,
                 sizeBytes,
                 packTelegramVoiceWaveform(recording.amplitudeSamples),
@@ -220,7 +233,14 @@ internal class VoiceRecordingController(
         closed = true
     }
 
+    private fun removeIncompleteRecordings() {
+        outputDirectory.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(INCOMPLETE_RECORDING_SUFFIX) }
+            ?.forEach { it.delete() }
+    }
+
     private companion object {
+        const val INCOMPLETE_RECORDING_SUFFIX = ".ogg.partial"
         const val MIN_OGG_OPUS_API = 29
         const val MIN_DURATION_MS = 1_000L
         const val MAX_DURATION_MS = 48L * 60L * 60L * 1_000L
