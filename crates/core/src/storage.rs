@@ -229,7 +229,9 @@ mod tests {
             .await
             .unwrap()
             .expect("save should create state file");
-        let saved_marker = restored.last_error.expect("saved state should remain valid");
+        let saved_marker = restored
+            .last_error
+            .expect("saved state should remain valid");
         assert!(saved_marker.starts_with("writer-"));
         assert_eq!(saved_marker.len(), "writer-0-".len() + 128 * 1024);
         std::fs::remove_file(path).unwrap();
