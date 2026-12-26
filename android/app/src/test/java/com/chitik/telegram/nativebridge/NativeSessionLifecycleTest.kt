@@ -100,6 +100,43 @@ class NativeSessionLifecycleTest {
     }
 
     @Test
+    fun unrelatedGenericErrorDoesNotMakeAnAcknowledgedStartEligibleAgain() {
+        val lifecycle = NativeSessionLifecycle()
+        val creation = lifecycle.beginReplacement()!!
+        assertTrue(lifecycle.installHandle(creation.generation, 7L))
+
+        assertEquals(
+            LifecycleDispatchResult.Accepted,
+            lifecycle.dispatchStart { true },
+        )
+        assertTrue(lifecycle.onNativeEvent(creation.generation, "authorization_changed"))
+        assertTrue(lifecycle.onNativeEvent(creation.generation, "error"))
+
+        assertEquals(
+            LifecycleDispatchResult.Duplicate,
+            lifecycle.dispatchStart { error("acknowledged start must stay coalesced") },
+        )
+    }
+
+    @Test
+    fun genericErrorReleasesAStartThatNeverReceivedAuthorizationAcknowledgement() {
+        val lifecycle = NativeSessionLifecycle()
+        val creation = lifecycle.beginReplacement()!!
+        assertTrue(lifecycle.installHandle(creation.generation, 7L))
+
+        assertEquals(
+            LifecycleDispatchResult.Accepted,
+            lifecycle.dispatchStart { true },
+        )
+        assertTrue(lifecycle.onNativeEvent(creation.generation, "error"))
+
+        assertEquals(
+            LifecycleDispatchResult.Accepted,
+            lifecycle.dispatchStart { true },
+        )
+    }
+
+    @Test
     fun replacementWaitsForAlreadyDispatchedCommand() {
         val lifecycle = NativeSessionLifecycle()
         val creation = lifecycle.beginReplacement()!!
