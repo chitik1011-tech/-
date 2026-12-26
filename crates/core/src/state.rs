@@ -392,9 +392,11 @@ impl CoreState {
                 // Untagged connection callbacks cannot be made generation-safe.
             }
             CoreEvent::ChatsLoaded(chats) => {
-                let known_counters = self
-                    .account
-                    .chats
+                let old_chats = std::mem::take(&mut self.account.chats);
+                let preserve_paged_tail = self.chat_pagination.loaded
+                    && old_chats.len() > chats.len()
+                    && self.connection_machine.phase() == LinkPhase::Synchronizing;
+                let known_counters = old_chats
                     .iter()
                     .map(|chat| {
                         (
@@ -403,7 +405,7 @@ impl CoreState {
                         )
                     })
                     .collect::<BTreeMap<_, _>>();
-                self.account.chats = chats
+                let mut refreshed_chats = chats
                     .iter()
                     .cloned()
                     .map(|mut incoming| {
@@ -417,7 +419,15 @@ impl CoreState {
                         }
                         incoming
                     })
-                    .collect();
+                    .collect::<Vec<_>>();
+                if preserve_paged_tail {
+                    for cached in old_chats.into_iter().skip(chats.len()) {
+                        if !chats.iter().any(|incoming| incoming.id == cached.id) {
+                            refreshed_chats.push(cached);
+                        }
+                    }
+                }
+                self.account.chats = refreshed_chats;
                 let chat_ids = chats.iter().map(|chat| chat.id).collect::<BTreeSet<_>>();
                 self.chat_capabilities
                     .retain(|chat_id, _| chat_ids.contains(chat_id));
