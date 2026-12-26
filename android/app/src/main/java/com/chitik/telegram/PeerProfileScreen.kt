@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -75,12 +76,16 @@ fun PeerProfileDialog(
     error: String?,
     onDismiss: () -> Unit,
     onLeaveChat: (Long) -> Unit = {},
+    canBanUsers: Boolean? = null,
+    accountUserId: Long? = null,
+    onKickMember: (Long, Long) -> Unit = { _, _ -> },
     /** Returns to the already-open conversation so the user can message this peer. */
     onMessage: () -> Unit = onDismiss,
 ) {
     val presentation = profile?.toPeerProfilePresentation()
     val context = LocalContext.current
     var confirmLeave by remember(profile?.peerId) { mutableStateOf(false) }
+    var confirmKickTarget by remember(profile?.peerId) { mutableStateOf<ChatMemberUi?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -137,20 +142,33 @@ fun PeerProfileDialog(
                             Text("No members returned")
                         } else {
                             members.forEach { member ->
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        member.displayName.ifBlank { "User ${member.userId}" },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                    val details = buildList {
-                                        member.username?.takeIf(String::isNotBlank)?.let { add("@$it") }
-                                        add(member.role.replaceFirstChar(Char::uppercase))
-                                    }.joinToString(" · ")
-                                    Text(
-                                        details,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            member.displayName.ifBlank { "User ${member.userId}" },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        val details = buildList {
+                                            member.username?.takeIf(String::isNotBlank)?.let { add("@$it") }
+                                            add(member.role.replaceFirstChar(Char::uppercase))
+                                        }.joinToString(" · ")
+                                        Text(
+                                            details,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (canRemovePeerProfileMember(profile, member, canBanUsers, accountUserId)) {
+                                        TextButton(onClick = { confirmKickTarget = member }) {
+                                            Text("Remove")
+                                        }
+                                    }
                                 }
                             }
                             if (profile.membersTruncated) {
@@ -214,6 +232,32 @@ fun PeerProfileDialog(
             },
             dismissButton = {
                 TextButton(onClick = { confirmLeave = false }) { Text("Cancel") }
+            },
+        )
+    }
+    val kickTarget = confirmKickTarget
+    if (
+        profile != null &&
+        kickTarget != null &&
+        canRemovePeerProfileMember(profile, kickTarget, canBanUsers, accountUserId)
+    ) {
+        AlertDialog(
+            onDismissRequest = { confirmKickTarget = null },
+            title = { Text("Remove member?") },
+            text = {
+                Text(
+                    "Remove ${kickTarget.displayName.ifBlank { "User ${kickTarget.userId}" }} " +
+                        "from ${profile.displayName?.takeIf(String::isNotBlank) ?: "this group"}?",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmKickTarget = null
+                    onKickMember(profile.peerId, kickTarget.userId)
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmKickTarget = null }) { Text("Cancel") }
             },
         )
     }

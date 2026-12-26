@@ -905,6 +905,9 @@ private fun TelegramRustApp(
             error = state.profileError ?: state.error,
             onDismiss = { profilePeerId = 0L },
             onLeaveChat = viewModel::leaveChat,
+            canBanUsers = state.chatCapabilities[profilePeerId]?.canBanUsers,
+            accountUserId = state.accountUserId,
+            onKickMember = viewModel::kickChatMember,
         )
     }
     if (showForwardTargets) {

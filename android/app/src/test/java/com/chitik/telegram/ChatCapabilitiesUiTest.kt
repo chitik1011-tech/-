@@ -13,6 +13,7 @@ class ChatCapabilitiesUiTest {
                 """{"42":{
                     "can_send_now":{"availability":"known","value":false},
                     "can_send_messages":{"availability":"known","value":true},
+                    "can_ban_users":{"availability":"known","value":true},
                     "can_send_media":{"availability":"unknown"},
                     "slow_mode_enabled":{"availability":"known","value":true},
                     "slow_mode_remaining_seconds":{"availability":"known","value":8}
@@ -22,6 +23,7 @@ class ChatCapabilitiesUiTest {
 
         assertEquals(false, parsed.canSendNow)
         assertEquals(true, parsed.canSendMessages)
+        assertEquals(true, parsed.canBanUsers)
         assertNull(parsed.canSendMedia)
         assertEquals(true, parsed.slowModeEnabled)
         assertEquals(8L, parsed.slowModeRemainingSeconds)
@@ -30,6 +32,11 @@ class ChatCapabilitiesUiTest {
     @Test
     fun malformedOrMissingSnapshotsRemainUnknown() {
         assertNull(parseChatCapabilities(null)[1L]?.canSendNow)
+        assertNull(
+            parseChatCapabilities(JSONObject("""{"1":{"can_ban_users":{"availability":"unknown"}}}"""))
+                .getValue(1L)
+                .canBanUsers,
+        )
         assertNull(
             parseChatCapabilities(JSONObject("""{"1":{"can_send_now":{"availability":"unknown"}}}"""))
                 .getValue(1L)

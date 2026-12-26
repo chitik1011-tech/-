@@ -869,6 +869,20 @@ class NativeSessionViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun kickChatMember(chatId: Long, userId: Long) {
+        val current = _state.value
+        val command = chatMemberRemovalCommand(
+            chatId = chatId,
+            profile = current.profiles[chatId],
+            userId = userId,
+            canBanUsers = current.chatCapabilities[chatId]?.canBanUsers,
+            accountUserId = current.accountUserId,
+        ) ?: return
+        if (!sendCommand(command)) {
+            _state.update { it.copy(error = it.error ?: "Rust rejected the member removal request") }
+        }
+    }
+
 /* loadMessagesBefore is shared by reply and pinned navigation below. */
     fun loadMessages(chatId: Long, limit: Int = 100) {
         _state.update { it.copy(busy = true, error = null, deleteError = null) }
