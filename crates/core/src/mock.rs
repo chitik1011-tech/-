@@ -175,6 +175,9 @@ impl MockTelegramBackend {
             CoreCommand::AddContactByUsername { .. } => Err(CoreError::Backend(
                 "adding contacts requires the Telegram MTProto backend".into(),
             )),
+            CoreCommand::RemoveContact { .. } => Err(CoreError::Backend(
+                "removing contacts requires the Telegram MTProto backend".into(),
+            )),
             CoreCommand::LoadMessages { chat_id, limit } => {
                 let mut messages = self
                     .chats
