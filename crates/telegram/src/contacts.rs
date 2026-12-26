@@ -391,11 +391,7 @@ mod tests {
         )
         .unwrap();
 
-        let merged = merge_contact_search_results(
-            vec![saved],
-            vec![duplicate_public, public],
-            10,
-        );
+        let merged = merge_contact_search_results(vec![saved], vec![duplicate_public, public], 10);
 
         assert_eq!(merged.len(), 2);
         assert!(merged[0].is_contact);
