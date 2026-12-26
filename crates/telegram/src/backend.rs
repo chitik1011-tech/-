@@ -2327,7 +2327,8 @@ impl GrammersBackend {
                 let peer = find_peer(&self.peers, chat_id)
                     .await
                     .ok_or(TelegramBackendError::UnknownChat(chat_id))?;
-                self.client
+                let accepted = self
+                    .client
                     .invoke(&tl::functions::messages::ToggleDialogPin {
                         pinned,
                         peer: tl::types::InputDialogPeer {
@@ -2337,6 +2338,7 @@ impl GrammersBackend {
                     })
                     .await
                     .map_err(|error| crate::error::api_error("update chat pin", error))?;
+                require_dialog_pin_success(accepted)?;
                 vec![CoreEvent::ChatPinned { chat_id, pinned }]
             }
             CoreCommand::MarkChatUnread { chat_id } | CoreCommand::MarkChatRead { chat_id } => {
@@ -2517,7 +2519,9 @@ fn require_ban_permission(
 
 #[cfg(test)]
 mod ban_permission_guard_tests {
-    use super::{require_ban_permission, require_edit_chat_about_success};
+    use super::{
+        require_ban_permission, require_dialog_pin_success, require_edit_chat_about_success,
+    };
     use tg_mobile_core::{CapabilityValue, ChatCapabilities};
 
     fn capabilities(can_ban_users: CapabilityValue<bool>) -> ChatCapabilities {
@@ -2535,6 +2539,16 @@ mod ban_permission_guard_tests {
     }
 
     #[test]
+    fn dialog_pin_false_rpc_result_is_a_safe_failure() {
+        assert!(require_dialog_pin_success(true).is_ok());
+        let error = require_dialog_pin_success(false).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "backend error: Telegram did not accept the chat pin update"
+        );
+    }
+
+    #[test]
     fn chat_about_false_rpc_result_is_a_safe_failure() {
         assert!(require_edit_chat_about_success(true).is_ok());
         let error = require_edit_chat_about_success(false).unwrap_err();
@@ -2542,6 +2556,16 @@ mod ban_permission_guard_tests {
             error.to_string(),
             "backend error: Telegram did not accept the chat description update"
         );
+    }
+}
+
+fn require_dialog_pin_success(accepted: bool) -> tg_mobile_core::Result<()> {
+    if accepted {
+        Ok(())
+    } else {
+        Err(CoreError::Backend(
+            "Telegram did not accept the chat pin update".into(),
+        ))
     }
 }
 
