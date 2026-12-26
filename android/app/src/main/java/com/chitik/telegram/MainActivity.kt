@@ -466,8 +466,8 @@ private fun TelegramRustApp(
     var forwardingMessageIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var profilePeerId by rememberSaveable { mutableLongStateOf(0L) }
     // Invite URLs stay in ordinary in-memory Compose state and never enter saved instance state.
-    var profileInviteLink by remember { mutableStateOf<Pair<Long, String>?>(null) }
-    var profileInviteLinkStatus by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var profileInviteLink by remember(state.accountUserId) { mutableStateOf<Pair<Long, String>?>(null) }
+    var profileInviteLinkStatus by remember(state.accountUserId) { mutableStateOf<Pair<Long, String>?>(null) }
     val currentProfilePeerId by rememberUpdatedState(profilePeerId)
     LaunchedEffect(profilePeerId) {
         profileInviteLink = profileInviteLink?.takeIf { it.first == profilePeerId }
