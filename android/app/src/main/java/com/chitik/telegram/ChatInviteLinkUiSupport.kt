@@ -2,7 +2,7 @@ package com.chitik.telegram
 
 import org.json.JSONObject
 
-internal enum class ChatInviteLinkOperation {
+enum class ChatInviteLinkOperation {
     EXPORT,
     REVOKE,
 }
