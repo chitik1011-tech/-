@@ -23,6 +23,34 @@ class NotificationEventGateTest {
     }
 
     @Test
+    fun unresolvedAccountDoesNotConsumeMessageBeforeIdentityArrives() {
+        val gate = NotificationEventGate()
+        gate.reset(12L)
+
+        assertNull(
+            gate.incoming(
+                12L,
+                "message_added",
+                message,
+                authorized = true,
+                accountIdentityResolved = false,
+                accountUserId = null,
+            ),
+        )
+        assertEquals(
+            NotificationWireParser.Incoming(-8L, 41L, false, "Hello"),
+            gate.incoming(
+                12L,
+                "message_added",
+                message,
+                authorized = true,
+                accountIdentityResolved = true,
+                accountUserId = 987L,
+            ),
+        )
+    }
+
+    @Test
     fun ignoresOtherEventKindsAndOutgoingMessages() {
         val gate = NotificationEventGate()
         gate.reset(12L)
