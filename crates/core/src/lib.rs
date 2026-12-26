@@ -50,10 +50,10 @@ pub use contacts::{
 };
 pub use error::{CoreError, Result};
 pub use event::{CoreEvent, MessageMutationAction};
-pub use invite_link::SecretInviteLink;
 pub use forwarding::{
     ForwardMessagesRequest, ForwardMessagesResult, ForwardOutcome, MAX_FORWARD_MESSAGES,
 };
+pub use invite_link::SecretInviteLink;
 pub use mock::MockTelegramBackend;
 pub use model::{
     AccountState, AttachmentDownloadState, AttachmentKind, AttachmentThumbnail, AuthorizationState,
