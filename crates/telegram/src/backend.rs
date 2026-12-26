@@ -2514,7 +2514,7 @@ fn require_ban_permission(
 
 #[cfg(test)]
 mod ban_permission_guard_tests {
-    use super::require_ban_permission;
+    use super::{require_ban_permission, require_edit_chat_about_success};
     use tg_mobile_core::{CapabilityValue, ChatCapabilities};
 
     fn capabilities(can_ban_users: CapabilityValue<bool>) -> ChatCapabilities {
@@ -2529,6 +2529,16 @@ mod ban_permission_guard_tests {
         assert!(require_ban_permission(&capabilities(CapabilityValue::Known(true))).is_ok());
         assert!(require_ban_permission(&capabilities(CapabilityValue::Known(false))).is_err());
         assert!(require_ban_permission(&capabilities(CapabilityValue::Unknown)).is_err());
+    }
+
+    #[test]
+    fn chat_about_false_rpc_result_is_a_safe_failure() {
+        assert!(require_edit_chat_about_success(true).is_ok());
+        let error = require_edit_chat_about_success(false).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "backend error: Telegram did not accept the chat description update"
+        );
     }
 }
 
