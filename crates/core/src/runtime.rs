@@ -2820,7 +2820,9 @@ mod message_tombstone_restore_tests {
 #[cfg(test)]
 mod invite_link_error_redaction_tests {
     use super::operation_error_events;
-    use crate::{command::CoreCommand, error::CoreError, peer::SecretInviteLink};
+    use crate::{
+        command::CoreCommand, error::CoreError, event::CoreEvent, invite_link::SecretInviteLink,
+    };
 
     #[test]
     fn invite_link_operation_errors_never_echo_bearer_urls() {
