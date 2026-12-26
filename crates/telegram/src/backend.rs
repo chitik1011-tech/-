@@ -21,7 +21,7 @@ use tg_mobile_core::{
     BackendUpdateSender, ChatAction, ChatJoinTarget, ConnectionToken, CoreCommand, CoreError,
     CoreEvent, DownloadState, ForwardMessagesResult, ForwardOutcome, MessageLinkResolution,
     MessagePeer, MessageSummary, OutgoingMediaAttachment, OutgoingSend, PeerReference,
-    PeerResolution, TelegramBackend, TransferDirection, TransferError, TransferManager,
+    PeerResolution, SecretInviteLink, TelegramBackend, TransferDirection, TransferError, TransferManager,
     TransferState, TransferToken, UploadState, backend_update_channel, parse_chat_join_target,
 };
 use tokio::{
@@ -1575,12 +1575,68 @@ impl GrammersBackend {
                 }
                 vec![CoreEvent::ChatTitleChanged { chat_id, title }]
             }
-            CoreCommand::ExportChatInviteLink { .. } => vec![CoreEvent::Error(
-                "chat invite link export is not implemented by this Telegram backend".into(),
-            )],
-            CoreCommand::RevokeChatInviteLink { .. } => vec![CoreEvent::Error(
-                "chat invite link revocation is not implemented by this Telegram backend".into(),
-            )],
+            CoreCommand::ExportChatInviteLink { chat_id } => {
+                self.require_ready().await?;
+                let chat_ref = find_peer(&self.peers, chat_id)
+                    .await
+                    .ok_or(TelegramBackendError::UnknownChat(chat_id))?;
+                require_chat_invite_link_peer_kind(chat_ref.id.kind())?;
+                let chat_peer = self
+                    .client
+                    .resolve_peer(chat_ref.clone())
+                    .await
+                    .map_err(|error| {
+                        crate::error::api_error("load chat invite permissions", error)
+                    })?;
+                let capabilities = crate::capabilities::from_peer(&chat_peer, chat_id);
+                require_invite_permission(&capabilities)?;
+
+                let exported = self
+                    .client
+                    .invoke(&tl::functions::messages::ExportChatInvite {
+                        legacy_revoke_permanent: false,
+                        request_needed: false,
+                        peer: chat_ref.into(),
+                        expire_date: None,
+                        usage_limit: None,
+                        title: None,
+                        subscription_pricing: None,
+                    })
+                    .await
+                    .map_err(|_| {
+                        CoreError::Backend("Telegram could not export a chat invite link".into())
+                    })?;
+                let link = exported_chat_invite_link(exported)?;
+                vec![CoreEvent::ChatInviteLinkExported { chat_id, link }]
+            }
+            CoreCommand::RevokeChatInviteLink { chat_id, link } => {
+                self.require_ready().await?;
+                let chat_ref = find_peer(&self.peers, chat_id)
+                    .await
+                    .ok_or(TelegramBackendError::UnknownChat(chat_id))?;
+                require_chat_invite_link_peer_kind(chat_ref.id.kind())?;
+                let chat_peer = self
+                    .client
+                    .resolve_peer(chat_ref.clone())
+                    .await
+                    .map_err(|error| {
+                        crate::error::api_error("load chat invite permissions", error)
+                    })?;
+                let capabilities = crate::capabilities::from_peer(&chat_peer, chat_id);
+                require_invite_permission(&capabilities)?;
+
+                let revoked = self
+                    .client
+                    .invoke(&tl::functions::messages::DeleteExportedChatInvite {
+                        peer: chat_ref.into(),
+                        link: link.as_str().to_owned(),
+                    })
+                    .await
+                    .map_err(|_| {
+                        CoreError::Backend("Telegram could not revoke the chat invite link".into())
+                    })?;
+                revoked_chat_invite_link_event(chat_id, revoked).map(|event| vec![event])?
+            }
             CoreCommand::LoadContacts {
                 offset,
                 limit,
@@ -2353,6 +2409,44 @@ impl GrammersBackend {
 
 /// Permission snapshots are advisory only when they explicitly say `true`;
 /// unknown or denied rights must never issue a member-management RPC.
+fn require_chat_invite_link_peer_kind(
+    peer_kind: PeerKind,
+) -> tg_mobile_core::Result<()> {
+    if matches!(peer_kind, PeerKind::Chat | PeerKind::Channel) {
+        Ok(())
+    } else {
+        Err(CoreError::InvalidInput(
+            "invite links are only supported for groups and channels".into(),
+        ))
+    }
+}
+
+fn exported_chat_invite_link(
+    exported: tl::enums::ExportedChatInvite,
+) -> tg_mobile_core::Result<SecretInviteLink> {
+    match exported {
+        tl::enums::ExportedChatInvite::ChatInviteExported(invite) => {
+            Ok(SecretInviteLink::new(invite.link))
+        }
+        tl::enums::ExportedChatInvite::ChatInvitePublicJoinRequests => Err(CoreError::Backend(
+            "Telegram returned a join-request invitation without an invite link".into(),
+        )),
+    }
+}
+
+fn revoked_chat_invite_link_event(
+    chat_id: i64,
+    revoked: bool,
+) -> tg_mobile_core::Result<CoreEvent> {
+    if revoked {
+        Ok(CoreEvent::ChatInviteLinkRevoked { chat_id })
+    } else {
+        Err(CoreError::Backend(
+            "Telegram did not confirm chat invite link revocation".into(),
+        ))
+    }
+}
+
 fn require_invite_permission(
     capabilities: &tg_mobile_core::ChatCapabilities,
 ) -> tg_mobile_core::Result<()> {
